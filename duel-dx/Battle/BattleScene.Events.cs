@@ -1020,6 +1020,9 @@ internal sealed unsafe partial class BattleScene
                     if (seconds <= 0) seconds = 0.6;
                     int repeat = Math.Clamp((int)A(4), 1, 4);
                     u.PlayAction(A(2) / 3, seconds * repeat);
+                    // 모션에 박힌 소리도 낸다(되풀이마다) — 전에는 그림만 돌고 무음이었다(버그 리포트 #140, 필드 208 과 같은 빠짐).
+                    if (!host.Tlk._talkSkip)
+                        for (int r = 0; r < repeat; r++) host.ScheduleActionSounds(u, A(2) / 3, r * seconds);
                     longest = Math.Max(longest, seconds * repeat);
                 }
                 _eventMoveUntil = Math.Max(_eventMoveUntil, host._lastTime + longest);   // 슬롯만 — 「208 → 2」 23곳에서 모션만큼 더 길었다(ba-20 V2 b)

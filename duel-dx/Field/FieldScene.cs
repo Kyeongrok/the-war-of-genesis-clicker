@@ -1004,6 +1004,11 @@ internal sealed unsafe partial class FieldScene(GameWindow host)
                 who.Mirror = A(3) != 0;
                 if (who.FrozenAt != null) { running = false; who.FrozenAt = null; }   // 209 로 선 모션은 다시 돈다(vt+0xc0(0))
                 if (!running) who.MotionStart = host._lastTime;
+                // 인물 모션에 박힌 소리(총소리 · 쓰러지는 소리 · 칼소리)도 물체처럼 그 틱에 튼다 — 원본 애니메이터는 인물 · 물체 · 이펙트를 가리지 않고
+                // 소리 키를 0x100e5410 → 0x10028850 으로 낸다. 전에는 302 물체 모션만 틀어 필드 208 의 47곳(나탈리가 네리사를 쏘는 총소리,
+                // 루시엔이 쓰러지는 소리 등)이 무음이었다(버그 리포트 #140).
+                if (!running && host._db?.Character(who.ChrCode) is { SpriteId: > 0 } spr)
+                    ScheduleMotionSounds(spr.SpriteId, A(1), FieldSoundX(A(0)));
                 who.Hold = A(2) != 1;
                 // 인자2 가 1 이면 되풀이라 슬롯이 곧장 풀리고, 아니면 <b>한 바퀴 다 돌 때까지</b> 슬롯이 산다(0x100f1510).
                 // 줄은 안 막는다 — 원본은 여럿의 208 이 한 틀에 함께 시작하고 뒤따르는 행동 1 이 다 돌기를 기다린다
@@ -1862,13 +1867,16 @@ internal sealed unsafe partial class FieldScene(GameWindow host)
     /// 예: 첫 프롤로그 <c>Fld 0019</c> 의 두 사람(367·472)이 같은 자리에 서 있지만 화면에는 안 나온다.
     /// </remarks>
     /// <summary>물체 모션(과 그 자식 그림)에 박힌 소리를 틱에 맞춰 예약한다 — 인물 동작의 <see cref="ScheduleActionSounds"/> 와 같은 꼴.</summary>
-    internal void SchedulePropSounds(FieldProp prop)
+    internal void SchedulePropSounds(FieldProp prop) =>
+        ScheduleMotionSounds(prop.Obs, prop.Motion, FieldScreenAt(prop.Layer, prop.X, prop.Y).X);   // 좌우 소리(감사4 S1) — 640 틀 안 x
+
+    /// <summary>그 Obs 모션(과 자식 그림)의 소리 키를 지금부터 틱에 맞춰 예약한다 — 물체 302 · 인물 208 이 같이 쓴다. <paramref name="x"/> 는 640 틀 x(NaN 이면 가운데).</summary>
+    internal void ScheduleMotionSounds(int obs, int motion, float x)
     {
-        if (host.Tlk._talkSkip || host.UiFor(prop.Obs)?.Clip(prop.Motion) is not { } clip) return;
-        float x = FieldScreenAt(prop.Layer, prop.X, prop.Y).X;   // 좌우 소리(감사4 S1) — 640 틀 안 x
+        if (host.Tlk._talkSkip || host.UiFor(obs)?.Clip(motion) is not { } clip) return;
         foreach (var (start, sound) in clip.Sounds) host._pendingSounds.Add((host._lastTime + start / TicksPerSecond, sound, x));
-        foreach (var (start, obs, motion, _, _, _, _) in clip.Children)
-            if (host.UiFor(obs)?.Clip(motion) is { } child)
+        foreach (var (start, childObs, childMotion, _, _, _, _) in clip.Children)
+            if (host.UiFor(childObs)?.Clip(childMotion) is { } child)
                 foreach (var (s, sound) in child.Sounds) host._pendingSounds.Add((host._lastTime + (start + s) / TicksPerSecond, sound, x));
     }
 
