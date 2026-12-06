@@ -80,6 +80,30 @@ internal sealed unsafe partial class BattleScene
         if (selector == 5 && Part1.Has(t, 20)) Flash(24);
     }
 
+    /// <summary>
+    /// 파트2 막 번쩍임 — 원본은 피해 기술(설명자 종류 +0xf0 = 0)을 받은 뒤 결과(맞음 · 빗나감 · 피해 0)와 상관없이 반응표 끝
+    /// (<c>0x10079f35</c> · 물체가 때리면 <c>0x10079504</c>)에서 맞은 이의 상태 칸을 보고 <c>0x1007bb40</c> 으로 막 하나씩을 띄운다
+    /// (<c>0x100d2c40</c>, 맞은 이를 따라간다). 차례 7 → 10 → 8 → 41, 따로 굴려 함께 뜬다:
+    /// 7(피해 감소 — 포스 필드 · 배리어) Obs 444:6 z 60, 10(피격 가속 — 엘레맨탈 실드 · 기가실드) 444:12 z 0,
+    /// 8(자동 회복 — 캐노피) 444:14 z 0, 41(피해 되돌림 — 카운터 실드 · 필드) 466:1 z 80. 버그 리포트 #141 — 전에는 파트2 에 없었다.
+    /// </summary>
+    internal void FlashShields(UnitState t)
+    {
+        var (x, y) = host.Btl.UnitFoot(t);
+        void Flash(int status, int obs, int motion, int z)
+        {
+            if (!t.HasStatus(status)) return;
+            _effects.Add((obs, motion, host._lastTime, x, y - (int)(z * 0.6)));
+            if (Trace)
+                System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dueldx_trace.log"),
+                    $"{host._lastTime:F2} shield flash status {status} obs {obs}:{motion} on {t.ChrCode}" + Environment.NewLine);
+        }
+        Flash(7, 444, 6, 60);
+        Flash(10, 444, 12, 0);
+        Flash(8, 444, 14, 0);
+        Flash(41, 466, 1, 80);
+    }
+
     /// <summary>파트1 막기 · 피하기 동작 —파트1 동작 6(모션 0x12, 팔짱) · 동작 54(모션 0xa2). 54 는 40 뒤 자리(<see cref="Part1Game.ActionMap"/>)에 실려 있다.</summary>
     internal const int Part1BlockAction = 6, Part1DodgeAction = Part1Game.ExtraBase + 54;
 

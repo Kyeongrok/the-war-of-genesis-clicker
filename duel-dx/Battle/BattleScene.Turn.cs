@@ -2474,6 +2474,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
             return;
         }
         if (host._scene.IsPart1 && result is 2 or Part1Rules.Blocked or Part1Rules.CounterHit) FlashPart1Shield(t, Part1.SelectorOf(a, w));
+        if (!host._scene.IsPart1) FlashShields(t);   // 파트2 — 맞음 · 빗나감 모두 상태 7 · 10 · 8 · 41 의 막(0x10079f35~, 버그 리포트 #141)
         // 상태이상 보정(7·13·14)은 <b>판정 함수 안에서</b> 끝나고, 「Miss」는 그 뒤에 남은 양으로 가른다(0x10078e60).
         amount = ScaleDamage(a, t, AilmentDamage(a, t, amount));
         if (timed && amount <= 0) amount = 1;   // 타이밍 크리티컬은 「Miss」로 떨어지지 않는다
