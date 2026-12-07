@@ -248,6 +248,17 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
         host.LeaveScene(() => { _open = false; shell.ReturnFromBattle(false); });
     }
 
+    /// <summary>사략해적 챕터(파트1 챕터 4 · 5, 둘 다 제목 「사략해적」 · 한도 20일)와 일수 모드가 더하는 날 — 모드 > 일반 > 사략해적 일수 +10(버그 리포트 #143).</summary>
+    internal static readonly int[] PrivateerChapters = [4, 5];
+    internal const int PrivateerExtraDays = 10;
+
+    /// <summary>챕터의 지도 턴 한도 — 머리 낱말 10(0 이면 한도 없음)에, 사략해적 일수 모드를 켰으면 챕터 4 · 5 에 <see cref="PrivateerExtraDays"/> 를 더한다.</summary>
+    internal int DayLimit(Part1Chapter chapter)
+    {
+        int limit = chapter.Header.Length > 10 ? chapter.Header[10] : 0;
+        return limit > 0 && PrivateerChapters.Contains(chapter.Id) && host._part1PrivateerDays ? limit + PrivateerExtraDays : limit;
+    }
+
     /// <summary>
     /// 턴 종료(원본 0x100b4010) — 지도 턴 +1, 팀 움직임 표를 다시 놓고 「%d일 남았습니다.」(머리 낱말 10 − 턴)를 띄운 뒤 사건을 다시 훑는다(조건 1 의 턴 사건).
     /// 턴이 머리 낱말 10(챕터 0 은 10 · 1 은 15)에 닿으면 행동 500 = 게임 오버(<see cref="GameOver"/>).
@@ -258,7 +269,7 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
         if (_chapter is not { } chapter) return;
         int turn = host.Part1.MapTurns[chapter.Id] = host.Part1.MapTurns.GetValueOrDefault(chapter.Id) + 1;
         // 턴 한도(머리 낱말 10) — 닿으면 원본은 행동 500 을 넣고 바로 나간다(사건을 다시 훑지 않는다, 0x100b4010).
-        int limit = chapter.Header.Length > 10 ? chapter.Header[10] : 0;
+        int limit = DayLimit(chapter);
         if (limit > 0 && turn >= limit) { GameOver(); return; }
         foreach (var t in Teams) t.Moved = false;
         if (limit > 0) { _notice = $"{limit - turn}일 남았습니다."; _noticeUntil = host._lastTime + 1.4; }

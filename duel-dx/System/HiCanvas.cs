@@ -179,7 +179,7 @@ internal sealed unsafe class HiCanvas(GameWindow host) : IDisposable
     private (uint[] Px, int W, int H) Glyphs(string text, uint color, float size, string? face = null, bool bold = true)
     {
         float real = (float)Math.Round(host.FontSize(size) * Zoom * 4) / 4;
-        string key = text + ":" + color + ":" + real + (face == null && bold ? "" : ":" + face + ":" + bold);
+        string key = text + ":" + color + ":" + real + (face == null && bold ? "" : ":" + face + ":" + bold) + TextRaster.KeyTag;
         if (_text.TryGetValue(key, out var cached)) return cached;
         var made = TextRaster.Render(text, Color.FromArgb((int)color), real, face, bold) ?? ([], 0, 0);
         if (_text.Count > 400) _text.Clear();

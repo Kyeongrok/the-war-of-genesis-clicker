@@ -286,6 +286,8 @@ internal sealed unsafe class TuningScreen(GameWindow host)
         ("가려진 캐릭터 반투명", "기둥·벽 뒤에 선 유닛을 반투명으로 비춘다", MenuCoverGhost, host._coverGhost),
         ("튜토리얼에서도 저장", "파트1 튜토리얼 전투에서도 SAVE(원본은 막는다)", MenuPart1TutorialSave, host._part1TutorialSave),
         ("무작위 상자는 시작 때", "파트1 무작위 상자를 전투 시작에 정함(끄면 열 때)", MenuPart1ChestRoll, host._part1ChestRollAtStart),
+        // 사략해적 일수 +10 — 전투를 다 하면 일수가 모자란다(버그 리포트 #143). 파트1 챕터 4 의 턴 한도만 늘린다.
+        ("사략해적 일수 +10", $"파트1 사략해적 챕터의 남은 일수를 {Part1ChapterScreen.PrivateerExtraDays}일 늘린다", MenuPart1PrivateerDays, host._part1PrivateerDays),
     ];
 
     internal static string SoulWeightLabel(int p) => p switch { 100 => "100% (원본)", 0 => "0% (소울 무관)", _ => $"{p}%" };

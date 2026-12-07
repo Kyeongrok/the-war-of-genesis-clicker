@@ -53,6 +53,8 @@ namespace DuelDx;
 /// <param name="Part1FieldMarks">모드 &gt; 가독성 향상 &gt; 얼음 · 땅불 칸 표시 — 파트1 프로즌 아이스 얼음 덩이가 남은 칸을 하늘색, 땅불 칸을 주황으로 물들일지(범위 칸과 같은 가산 → 포화하면 곱하기, 원본에 없음, 기본 켬 — Part1MapObjects.DrawLingering).</param>
 /// <param name="TemperatureDisplay">모드 &gt; 가독성 향상 &gt; 온도 표시 — 파트1 판의 기온(기본 80 과 다를 때, 미니맵 머리 줄 · 미니맵이 없으면 오른쪽 위 정보 창 옆)과 파트1 상태 창의 몸 온도 · 그로 깎인 SPD 를 보일지(원본에 없음, 기본 켬 — BattleMiniMap.DrawAmbient · Part1StatusPanel).</param>
 /// <param name="TalkWaits">모드 &gt; 파트2 대사는 눌러서 넘기기 — 대사창(600 · 601 · 602)이 다 나온 뒤 저절로 닫지 않고 누를 때까지 기다릴지(버그 리포트 #102, 기본 끔 — TalkBox.UpdateTalk).</param>
+/// <param name="FontFace">설정 &gt; 화면 &gt; 글꼴 — 게임 글 전부를 이 윈도우 글꼴로 그린다(버그 리포트 #144). 빈 글이면 기본(맑은 고딕 · 파트1 꾸밈은 원본 꼴), TextRaster.Override.</param>
+/// <param name="Part1PrivateerDays">모드 &gt; 일반 &gt; 사략해적 일수 +10 — 파트1 챕터 4 · 5(사략해적)의 지도 턴 한도를 10 일 늘릴지(버그 리포트 #143, 기본 끔, Part1ChapterScreen.DayLimit).</param>
 internal sealed record UserSettings(bool AllyAi = true, bool ShowGrid = false, bool ShowGauges = false, int ZoomPercent = 0,
                                     int ViewW = 1280, int ViewH = 960, bool ShowHints = true, bool ShowLevelUp = true,
                                     bool DropExpOnJobChange = false, bool ShowStatusBar = false, int GameSpeed = 100,
@@ -70,7 +72,8 @@ internal sealed record UserSettings(bool AllyAi = true, bool ShowGrid = false, b
                                     bool OpeningMovie = false, int Part1TalkVoiceVolume = 100, bool CoverGhost = false,
                                     bool MosesWarpMovie = true, bool Part1RouteMarks = true, bool TurnRegenNumbers = true,
                                     bool BrightCellFill = true, bool RangeOutline = false, bool Part1FieldMarks = true,
-                                    bool TemperatureDisplay = true, bool TalkWaits = false, bool Part1TurnButtons = true)
+                                    bool TemperatureDisplay = true, bool TalkWaits = false, bool Part1TurnButtons = true,
+                                    string FontFace = "", bool Part1PrivateerDays = false)
 {
     internal static string FilePath => UserDataFolder.File("settings.json");
 

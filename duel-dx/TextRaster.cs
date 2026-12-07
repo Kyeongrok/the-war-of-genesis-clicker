@@ -17,6 +17,21 @@ internal static class TextRaster
 {
     internal const string DefaultFace = "Malgun Gothic";
 
+    /// <summary>
+    /// 설정 &gt; 화면 &gt; 글꼴로 고른 윈도우 글꼴(버그 리포트 #144) — 있으면 기본 글꼴과 파트1 꾸밈 꼴(굴림 · 궁서 · 가을체 …) 모두를 이것으로 그린다. null 이면 원래대로.
+    /// 글 그림 캐시(GameWindow.GetText · HiCanvas.Glyphs)는 열쇠에 <see cref="KeyTag"/> 를 넣어, 바꾸면 새로 굽는다.
+    /// </summary>
+    internal static string? Override { get; private set; } = UserSettings.Current.FontFace is { Length: > 0 } f ? f : null;
+
+    /// <summary>글 그림 캐시 열쇠에 붙일 꼬리 — 고른 글꼴이 바뀌면 달라진다.</summary>
+    internal static string KeyTag => Override == null ? "" : ":@" + Override;
+
+    internal static void SetOverride(string? face)
+    {
+        Override = string.IsNullOrWhiteSpace(face) ? null : face;
+        Fonts.Clear();
+    }
+
     private static readonly Dictionary<(string Face, float Size, bool Bold), Font> Fonts = [];
     private static readonly Dictionary<string, FontFamily> Families = [];
     private static readonly PrivateFontCollection Private = new();
@@ -47,7 +62,7 @@ internal static class TextRaster
 
     private static Font FontFor(string? face, float fontSize, bool bold)
     {
-        var fkey = (face ?? DefaultFace, fontSize, bold);
+        var fkey = (Override ?? face ?? DefaultFace, fontSize, bold);
         if (Fonts.TryGetValue(fkey, out var font)) return font;
         var family = Family(fkey.Item1);
         var style = bold && family.IsStyleAvailable(FontStyle.Bold) ? FontStyle.Bold : FontStyle.Regular;

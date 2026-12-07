@@ -1715,7 +1715,7 @@ internal sealed unsafe partial class GameWindow : IDisposable
     internal (uint[] Px, int W, int H) GetText(string text, uint argb, float size = 13f, string? face = null, bool bold = true)
     {
         size = FontSize(size);
-        string key = text + ":" + argb + ":" + size + (face == null && bold ? "" : ":" + face + ":" + bold);
+        string key = text + ":" + argb + ":" + size + (face == null && bold ? "" : ":" + face + ":" + bold) + TextRaster.KeyTag;
         if (_textCache.TryGetValue(key, out var cached)) return cached;
 
         var color = Color.FromArgb((int)argb);

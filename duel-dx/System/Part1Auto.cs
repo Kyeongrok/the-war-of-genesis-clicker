@@ -96,7 +96,7 @@ internal sealed class Part1Auto(GameWindow host)
             Wait();
             return;
         }
-        int limit = chapter.Header.Length > 10 && chapter.Header[10] > 0 ? chapter.Header[10] : 30;
+        int limit = screen.DayLimit(chapter) is > 0 and var l ? l : 30;
         if (host.Part1.MapTurns.GetValueOrDefault(chapter.Id) + 1 < limit && _turns < 20)
         {
             _turns++;

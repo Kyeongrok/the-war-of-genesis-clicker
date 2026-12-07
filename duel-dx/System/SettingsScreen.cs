@@ -83,6 +83,8 @@ internal sealed unsafe class SettingsScreen(GameWindow host)
                     new("글자 크기", host._fontScalePercent == 100 ? "100% (기본)" : $"{host._fontScalePercent}%",
                         Step: d => host.OnMenuCommand(MenuFontScale + Math.Clamp(font + d, 0, FontScaleChoices.Length - 1)),
                         NoPrev: font == 0, NoNext: font >= FontScaleChoices.Length - 1),
+                    // 글꼴 — 깔린 윈도우 글꼴 가운데 고른다(버그 리포트 #144). 누르면 고르기 창(FontPickDialog).
+                    new("글꼴: " + (TextRaster.Override ?? "기본"), "", Press: () => host.OnMenuCommand(MenuFontFace), Note: "이 PC 에 깔린 글꼴에서 고른다"),
                     new("전체화면", "", Toggle: () => host.OnMenuCommand(MenuFullscreen), On: host._fullscreen, Note: "모니터를 가득 채운다 (F11)"),
                     new("격자 보이기", "", Toggle: () => host.OnMenuCommand(MenuGrid), On: host._showGrid),
                     new("상단 상태 줄 보이기", "", Toggle: () => host.OnMenuCommand(MenuStatusBar), On: host._showStatusBar),
