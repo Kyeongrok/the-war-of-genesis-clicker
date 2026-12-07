@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Reflection;
 
 namespace WarOfGenesis.Assets;
@@ -71,6 +71,12 @@ public static class OriginalAssets
     /// <summary>
     /// 실린 우리 파일(JSON · 꺼낼 목록 · 아이콘)을 <see cref="LocalFolder"/> 로 옮긴다 — 판이 바뀌었을 때만(편집기로 고친 것이 켤 때마다 되돌아가지 않게).
     /// </summary>
+    /// <remarks>
+    /// 편집기로 고친 자료(<c>data/</c> 밑 JSON — 스킬 · 직업 · 아이템 · 군단 · 인물 편집 …)는 판이 바뀌어도 지킨다(버그 리포트 #145: 업데이트마다 어빌리티 편집이 초기화됐다).
+    /// 지난번에 실은 파일의 해시를 <see cref="UserEdits.HashFile"/> 에 적어 두고, 지금 파일이 그것과 다르면 사용자가 고친 것으로 보아 그대로 둔다 —
+    /// 그 자리의 새 판 파일은 <see cref="UserEdits.NewShippedFolder"/> 에 남긴다(<see cref="UserEdits.Kept"/>). 해시 기록이 없던 예전 판에서 올라올 때는
+    /// 누가 바꿨는지 몰라 새 판으로 덮되, 다른 파일은 먼저 <see cref="UserEdits.BackupRoot"/> 에 베껴 둔다(<see cref="UserEdits.BackedUp"/>).
+    /// </remarks>
     /// <returns>이번에 옮겼으면 true.</returns>
     public static bool LayOutShipped(string shipped)
     {
@@ -78,12 +84,51 @@ public static class OriginalAssets
         string stampPath = Path.Combine(LocalFolder, StampName);
         string stamp = $"{Assembly.GetEntryAssembly()?.GetName().Version}|{shipped}|{File.GetLastWriteTimeUtc(Path.Combine(shipped, ManifestName)).Ticks}";
         if (File.Exists(stampPath) && File.ReadAllText(stampPath) == stamp) return false;
+        var before = UserEdits.LoadHashes(LocalFolder);
+        var after = new Dictionary<string, string>();
+        string runStamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
         foreach (string from in Directory.EnumerateFiles(shipped, "*", SearchOption.AllDirectories))
         {
-            string to = Path.Combine(LocalFolder, Path.GetRelativePath(shipped, from));
+            string rel = Path.GetRelativePath(shipped, from).Replace(Path.DirectorySeparatorChar, '/');
+            string to = Path.Combine(LocalFolder, rel.Replace('/', Path.DirectorySeparatorChar));
+            if (UserEdits.IsEditable(rel))
+            {
+                string fresh = UserEdits.Hash(from);
+                after[rel] = fresh;
+                if (File.Exists(to))
+                {
+                    string local = UserEdits.Hash(to);
+                    if (local == fresh) continue;
+                    if (before == null)
+                    {
+                        // 예전 판에서 처음 올라옴 — 누가 바꿨는지 모른다: 베껴 두고 덮는다.
+                        string backup = Path.Combine(UserEdits.BackupRoot, runStamp, rel.Replace('/', Path.DirectorySeparatorChar));
+                        Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
+                        File.Copy(to, backup, overwrite: true);
+                        UserEdits.BackedUp.Add(rel);
+                        UserEdits.BackupFolder = Path.Combine(UserEdits.BackupRoot, runStamp);
+                    }
+                    else if (!before.TryGetValue(rel, out var shippedBefore) || shippedBefore != local)
+                    {
+                        // 사용자가 고친 파일 — 그대로 두고 새 판 파일은 옆에.
+                        string side = Path.Combine(UserEdits.NewShippedFolder, rel.Replace('/', Path.DirectorySeparatorChar));
+                        Directory.CreateDirectory(Path.GetDirectoryName(side)!);
+                        File.Copy(from, side, overwrite: true);
+                        UserEdits.Kept.Add(rel);
+                        continue;
+                    }
+                }
+            }
             Directory.CreateDirectory(Path.GetDirectoryName(to)!);
             File.Copy(from, to, overwrite: true);
         }
+        // 베낀 것은 편집기 「가져오기」로 바로 넣게 zip 으로도 묶는다.
+        if (UserEdits.BackupFolder is { } backupDir && UserEdits.BackedUp.Count > 0)
+        {
+            try { UserEdits.Export(backupDir, UserEdits.BackedUp, backupDir + ".zip"); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        UserEdits.SaveHashes(LocalFolder, after);
         File.WriteAllText(stampPath, stamp);
         return true;
     }

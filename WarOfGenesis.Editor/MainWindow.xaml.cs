@@ -419,6 +419,74 @@ public partial class MainWindow : Window
         }
     }
 
+    // ── 편집 자료 내보내기 · 가져오기(버그 리포트 #145) ─────────────────────────
+
+    /// <summary>
+    /// 편집기로 고친 자료(<c>assets/data/</c> 밑 JSON 가운데 실은 것과 다르거나 새로 만든 것 — <see cref="UserEdits.Changed"/>)를 zip 하나로 내보낸다.
+    /// PC 를 옮기거나 남과 나눌 때 쓴다. 업데이트는 고친 파일을 덮지 않지만(OriginalAssets.LayOutShipped) 따로 남겨 둘 수도 있게.
+    /// </summary>
+    private void ExportEditsMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        string root;
+        try { root = Path.GetDirectoryName(AssetsFolder.Find("data"))!; }
+        catch (DirectoryNotFoundException ex) { StatusText.Text = ex.Message; return; }
+        if (UserEdits.Changed(root) is not { } changed)
+        {
+            MessageBox.Show(this, "이 assets 폴더에는 실은 자료의 기록이 없어 고친 것을 가려낼 수 없습니다(저장소에서 돌릴 때).", "고친 자료 내보내기", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (changed.Count == 0)
+        {
+            MessageBox.Show(this, "고친 자료가 없습니다.", "고친 자료 내보내기", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "고친 자료 내보내기", Filter = "zip 파일 (*.zip)|*.zip", FileName = $"창세기전-편집-{DateTime.Now:yyyyMMdd}.zip",
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            UserEdits.Export(root, changed, dialog.FileName);
+            StatusText.Text = $"고친 자료 {changed.Count}개를 내보냈습니다 — {dialog.FileName}";
+            MessageBox.Show(this, $"고친 자료 {changed.Count}개를 내보냈습니다.\n\n{string.Join("\n", changed.Take(15))}{(changed.Count > 15 ? $"\n… 모두 {changed.Count}개" : "")}",
+                            "고친 자료 내보내기", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText.Text = $"내보내지 못했습니다: {ex.Message}";
+        }
+    }
+
+    /// <summary>내보낸 zip(또는 업데이트가 베껴 둔 <c>edit-backups\…zip</c>)의 <c>data/</c> JSON 을 assets 에 푼다 — 같은 이름은 덮는다. 게임을 다시 켜면 반영된다.</summary>
+    private void ImportEditsMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        string root;
+        try { root = Path.GetDirectoryName(AssetsFolder.Find("data"))!; }
+        catch (DirectoryNotFoundException ex) { StatusText.Text = ex.Message; return; }
+        var dialog = new Microsoft.Win32.OpenFileDialog { Title = "고친 자료 가져오기", Filter = "zip 파일 (*.zip)|*.zip" };
+        if (Directory.Exists(UserEdits.BackupRoot)) dialog.InitialDirectory = UserEdits.BackupRoot;
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            var entries = UserEdits.ImportEntries(dialog.FileName);
+            if (entries.Count == 0)
+            {
+                MessageBox.Show(this, "이 zip 에는 가져올 자료(data 폴더의 JSON)가 없습니다.", "고친 자료 가져오기", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            string list = string.Join("\n", entries.Take(15)) + (entries.Count > 15 ? $"\n… 모두 {entries.Count}개" : "");
+            if (MessageBox.Show(this, $"자료 {entries.Count}개를 넣습니다. 같은 이름의 파일은 덮어씁니다.\n\n{list}", "고친 자료 가져오기",
+                                MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+            int n = UserEdits.Import(root, dialog.FileName);
+            StatusText.Text = $"자료 {n}개를 가져왔습니다 — 편집 창과 게임을 다시 열면 반영됩니다.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            StatusText.Text = $"가져오지 못했습니다: {ex.Message}";
+        }
+    }
+
     // ── 내보내기 ─────────────────────────────────────────────────────────────
 
     /// <summary>

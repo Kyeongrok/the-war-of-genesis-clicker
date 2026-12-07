@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using DuelDx.Native;
@@ -20,6 +20,7 @@ internal static class Program
         Updater.CheckInBackground();
         // 원본 게임의 자료는 싣지 않는다 — 사용자의 원본 게임 폴더를 묻고 거기서 차린다(못 정하면 끝낸다).
         if (!OriginalGameSetup.Ensure()) return;
+        TellKeptEdits();
         CustomSprites.InstallExamples();   // 사용자 그림 예제(에바)를 처음 한 번 사용자 그림 폴더로
 
         // 게임 창 스레드가 아닌 곳에서 죽어도 같은 창을 띄운다.
@@ -39,6 +40,24 @@ internal static class Program
             ReportCrash(ex);
             Environment.Exit(1);
         }
+    }
+
+    /// <summary>
+    /// 업데이트 뒤 처음 켤 때 — 편집기로 고친 자료를 지켰거나(새 판 파일은 edit-updates 에), 예전 판에서 올라오며 베껴 두고 덮었으면 알린다(버그 리포트 #145).
+    /// </summary>
+    private static void TellKeptEdits()
+    {
+        var kept = WarOfGenesis.Assets.UserEdits.Kept;
+        var backed = WarOfGenesis.Assets.UserEdits.BackedUp;
+        if (kept.Count == 0 && backed.Count == 0 || GameWindow.Offscreen) return;
+        static string Few(List<string> l) => string.Join("\n", l.Take(8).Select(r => "  · " + r)) + (l.Count > 8 ? $"\n  … 모두 {l.Count}개" : "");
+        string text = kept.Count > 0
+            ? $"편집기로 고치신 자료 {kept.Count}개를 업데이트가 덮지 않게 그대로 두었습니다.\n{Few(kept)}\n\n"
+              + $"이 파일들의 새 판 내용은 아래 폴더에 따로 두었습니다(견주어 보실 때):\n{WarOfGenesis.Assets.UserEdits.NewShippedFolder}"
+            : $"업데이트가 자료를 새로 깔았습니다. 편집기로 고치셨을 수 있는 파일 {backed.Count}개는 덮기 전에 베껴 두었습니다:\n{WarOfGenesis.Assets.UserEdits.BackupFolder}.zip\n\n{Few(backed)}\n\n"
+              + "되살리시려면 편집기의 「편집 자료 > 가져오기」로 그 zip 을 넣어 주세요(이번 업데이트로 바뀐 파일도 섞여 있으니 고치신 것만 남기셔도 됩니다). "
+              + "다음 업데이트부터는 고치신 파일을 덮지 않습니다.";
+        System.Windows.Forms.MessageBox.Show(text, "편집한 자료", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Information);
     }
 
     private static int _reported;
