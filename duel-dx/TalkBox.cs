@@ -40,6 +40,9 @@ internal sealed unsafe partial class TalkBox(GameWindow host)
     /// <summary>대사창 그림 — 말풍선 틀 Obs 0221 · 아래 상자 틀 Obs 0224 · 「다음」 ▼ Obs 0071(분석-UI 「대사창 모양 (talk-ui)」).</summary>
     internal const int TalkBalloonObs = 221, TalkBoxObs = 224, TalkNextObs = 71, TalkCloseSound = 95;
 
+    /// <summary>600 아래 상자의 이름 글 색 — 원본 「$m0」 의 글 색 7(<c>0x10020d70</c>: COLORREF 0x96ff00), 파트1 이름 색과 같다.</summary>
+    internal const uint BoxNameColor = 0xFF00FF96;
+
     /// <summary>
     /// 602 틀 — Obs <c>222 + 인자3</c>(<c>0x100ef7eb</c>·<c>0x100ef80f</c>): 0222 파랑 넓은 탭 · 0223 초록. 바탕(모션 1)은 효과 6 = 알파 24/31.
     /// 얼굴 Obs 가 없으면 0xe5 = <c>Obs 0229</c>(<c>0x100ef85e</c>).
@@ -880,8 +883,10 @@ internal sealed unsafe partial class TalkBox(GameWindow host)
             for (int m = 3; m <= 5; m++) host.DrawUi(TalkBoxObs, m, 0, x, y - 25, GameWindow.UiBlend.Alpha, fade: 20 / 31.0);
             for (int m = 0; m <= 2; m++) host.DrawUi(TalkBoxObs, m, 0, x, y - 25, GameWindow.UiBlend.Alpha);
             // 이름 — 탭(틀 x 0~124, y 창y−25~창y) 가운데. 윗변을 창y−16 에 두었더니 글자가 탭 아래 선에 걸쳤다(사용자 보고).
-            var (nw, nh) = TxtSize(w.Name, White, 12);
-            Txt(w.Name, x + 61 - nw / 2, y - 25 + (25 - nh) / 2, White, 12);
+            // 색은 초록(0, 255, 150) — 원본 상자(0x1003c0d0)는 이름 앞에 「$m0」 을 붙이고, $m0 은 글 색을 0x1019a82c = 7 로 바꾼다
+            // (0x10021774 → 0x10020d70 표 7 = COLORREF 0x96ff00). 전에는 흰색이었다(버그 리포트 #148). 601 말풍선 이름표는 $m0 이 없어 흰색 그대로.
+            var (nw, nh) = TxtSize(w.Name, BoxNameColor, 12);
+            Txt(w.Name, x + 61 - nw / 2, y - 25 + (25 - nh) / 2, BoxNameColor, 12);
             // 원본 상자에는 작은 얼굴이 없다(큰 반신 초상화를 상자 뒤에 세운다). 초상 모션이 없는 얼굴이면 데모는 글 왼쪽에 둔다.
             if (!w.NoPortrait && !w.Portrait && face != null && w.TextLeft > 12) host.BlitScaled(face, x + 12, y + 8, 84, 84);
             // 글은 4줄 — 넘치면 한 줄씩 올린다(0x100290f0).
