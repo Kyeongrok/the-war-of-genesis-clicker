@@ -70,8 +70,26 @@ internal sealed unsafe class ChaptersScreen(GameWindow host)
         if (index < 0) { _chaptersOpen = false; return true; }
         _chaptersOpen = false;
         host.Play(66);
-        host.Mos.OpenMoses(Chapters()[index].Chp);
+        JumpTo(Chapters()[index].Chp);
         return true;
+    }
+
+    /// <summary>
+    /// 개발 메뉴에서 챕터로 건너뛴다 — 동료 목록을 그 챕터 자리 것으로 꾸리고 모세스를 연다. 화면 밖 시험은
+    /// <c>DUELDX_MOSES=1 DUELDX_CHAPTER=&lt;Chp&gt; DUELDX_CHAPTERJUMP=1</c> 이 이 길로 연다.
+    /// </summary>
+    internal void JumpTo(ChapterFile chp)
+    {
+        // 동료 목록을 그 챕터 자리 것으로 — 건너뛴 챕터의 합류 · 이탈을 다시 돌린다(버그 리포트 #147, 죠안 · 크리스티앙이 영혼의 검에 출전).
+        // 주인 파티로 먼저 바꾸어야 지금 파티 목록(_members)이 맞는 파티를 받는다 — OpenMoses 의 SwitchParty 는 그때 할 일이 없다.
+        if (host.EpisodesScr.Episodes().FirstOrDefault(e => e.Chapter == chp.Id) is { } ep) host.PartySt.SwitchParty(ep.Party);
+        host.PartySt.RosterAsOf(chp.Id);
+        host.Mos.OpenMoses(chp);
+        if (BattleScene.Trace)
+            File.AppendAllText(Path.Combine(Path.GetTempPath(), "dueldx_trace.log"),
+                $"chapter jump {chp.Id}: 파티 {host.EpisodesScr._partyNo} 동료 [{string.Join(",", host.Mos._members.Order())}]"
+                + string.Concat(host.PartySt._partyBank.OrderBy(p => p.Key).Select(p => $" · 파티 {p.Key} [{string.Join(",", p.Value.Members.Order())}]"))
+                + Environment.NewLine);
     }
 
     internal void UpdateChaptersHover(int bx, int by)

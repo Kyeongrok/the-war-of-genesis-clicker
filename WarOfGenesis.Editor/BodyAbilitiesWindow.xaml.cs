@@ -9,6 +9,7 @@ namespace WarOfGenesis.Editor;
 
 /// <summary>
 /// 개발 &gt; 체질 — 계열마다 형(일반·공격·방어·고속·보조)별 <b>배울 수 있는 어빌리티</b>를 표 하나로 보고 더하고 뺀다.
+/// 아래 표에서 직업(단계)마다 <b>레벨업 성장률</b>(LP · TP · PSY · DEP · DEX %)도 고친다.
 /// 자료는 저장소 <c>assets/data/jobs/*.json</c>(<see cref="JobBook"/>).
 /// </summary>
 /// <remarks>
@@ -30,6 +31,31 @@ public partial class BodyAbilitiesWindow : Window
     private sealed record FamilyRow(JobFile File, string Label);
 
     private sealed record AbilityRow(int Id, string Label);
+
+    /// <summary>
+    /// 성장률 표의 한 줄 — 직업(단계) 하나의 <see cref="JobStage.Growth"/> 칸 6 LP · 7 TP · 9 PSY · 10 DEP · 11 DEX 를 그 자리에서 고친다
+    /// (게임 레벨업 <c>GameDatabase.LevelUp</c> · 모세스 형 미리보기가 읽는 칸). 버그 리포트 #146 — 체질별 능력치 상승치를 바꿀 길이 없었다.
+    /// </summary>
+    public sealed class GrowthRow(JobStage stage, string label, Action changed)
+    {
+        public string Label { get; } = label;
+        public int Lp { get => Get(6); set => Set(6, value); }
+        public int Tp { get => Get(7); set => Set(7, value); }
+        public int Psy { get => Get(9); set => Set(9, value); }
+        public int Dep { get => Get(10); set => Set(10, value); }
+        public int Dex { get => Get(11); set => Set(11, value); }
+
+        private int Get(int i) => i < stage.Growth.Length ? stage.Growth[i] : 0;
+
+        private void Set(int i, int value)
+        {
+            value = Math.Clamp(value, 0, ushort.MaxValue);   // 원본 칸은 ushort
+            if (Get(i) == value) return;
+            if (stage.Growth.Length < 12) stage.Growth = [.. stage.Growth, .. new int[12 - stage.Growth.Length]];
+            stage.Growth[i] = value;
+            changed();
+        }
+    }
 
     private readonly GameDatabase _db;
     private readonly string _folder;
@@ -108,6 +134,34 @@ public partial class BodyAbilitiesWindow : Window
         return columns;
     }
 
+    /// <summary>그 계열의 직업마다 성장률 한 줄 — 형마다 1단계 · 2단계, 그리고 3단계(「그 밖」은 직업마다).</summary>
+    private List<GrowthRow> GrowthRows(JobFile file)
+    {
+        var rows = new List<GrowthRow>();
+        void Add(JobStage stage, string label) => rows.Add(new GrowthRow(stage, $"{label} — {JobName(stage)} (직업 {stage.Job})", () =>
+        {
+            _changed.Add(file);
+            Status($"{label} 성장률을 고쳤습니다. 저장을 눌러야 파일에 남습니다.");
+        }));
+        foreach (var form in file.Forms)
+        {
+            Add(form.Stage1, $"{form.Form} 1단계");
+            if (form.Stage2 is { } s2) Add(s2, $"{form.Form} 2단계");
+        }
+        foreach (var stage in file.Standalone) Add(stage, file.Family == 0 ? "그 밖" : "3단계");
+        return rows;
+    }
+
+    /// <summary>숫자가 아닌 글을 넣으면 고치기를 물린다 — 바인딩이 조용히 옛 값으로 남기지 않게 알려 준다.</summary>
+    private void GrowthTable_CellEditEnding(object? sender, DataGridCellEditEndingEventArgs e)
+    {
+        if (e.EditAction == DataGridEditAction.Commit && e.EditingElement is TextBox box && !int.TryParse(box.Text.Trim(), out _))
+        {
+            e.Cancel = true;
+            Status("성장률은 0 이상의 정수로 넣으세요(%).");
+        }
+    }
+
     private string AbilityName(int id) => id == 0 ? "" : _db.Abilities.TryGetValue(id, out var ab) ? _db.T(ab.NameId) : $"#{id}";
 
     /// <summary>직업 이름 — 체질마다 이름 칸이 있고 못 가는 칸은 TXR 「없음」이다. 빈 칸을 빼고 「/」로 잇는다(분석-체질 1-2).</summary>
@@ -122,7 +176,7 @@ public partial class BodyAbilitiesWindow : Window
     {
         var keepCell = Table.SelectedCells.Count > 0 ? Table.SelectedCells[0] : Table.CurrentCell;
         var keep = (keepCell.Column?.DisplayIndex, keepCell.Item as TableRow);
-        if (JobList.SelectedItem is not FamilyRow family) { Table.ItemsSource = null; Table.Columns.Clear(); JobTitle.Text = "왼쪽에서 계열을 고르세요"; return; }
+        if (JobList.SelectedItem is not FamilyRow family) { Table.ItemsSource = null; Table.Columns.Clear(); GrowthTable.ItemsSource = null; JobTitle.Text = "왼쪽에서 계열을 고르세요"; return; }
         _columns = BuildColumns(family.File);
         var common = _columns.Select(c => c.Get()).ToList();
         var stage2 = _columns.Select(c => c.Get2?.Invoke() ?? []).ToList();
@@ -142,6 +196,7 @@ public partial class BodyAbilitiesWindow : Window
         for (int c = 0; c < _columns.Count; c++)
             Table.Columns.Add(new DataGridTextColumn { Header = _columns[c].Header, Binding = new Binding($"Cells[{c}]"), MinWidth = 110 });
         Table.ItemsSource = rows;
+        GrowthTable.ItemsSource = GrowthRows(family.File);
 
         var notes = _columns.Select(c => c.Note).Where(n => n.Length > 0).ToList();
         JobTitle.Text = family.File.Family == 0

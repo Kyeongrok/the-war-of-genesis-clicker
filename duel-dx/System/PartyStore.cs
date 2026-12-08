@@ -148,6 +148,53 @@ internal sealed unsafe partial class PartyStore(GameWindow host)
         foreach (int id in s.MailRead) host.Mos._mailRead.Add(id);
     }
 
+    /// <summary>
+    /// 개발 메뉴 「챕터 고르기」로 건너뛸 때 — 이야기 차례(연대표 번호)로 그 챕터 <b>앞</b> 에피소드들의 챕터 스크립트에 든
+    /// 801(넣기) · 802(빼기) · 803(파티 더하기) · 804(옮기기)를 파티마다 다시 돌려 동료 목록을 그 자리 것으로 새로 꾸린다.
+    /// 전에는 목록을 그대로 두어, 닥터 엠블라가 크리스티앙(220) · 죠안(221)을 2번 파티로 옮기는 Chp 13 사건 3(804)을 건너뛰고
+    /// 영혼의 검 챕터(61 · 62 · 63 · 44~48)로 가면 둘이 살라딘 파티에 남아 출전했다(버그 리포트 #147). 원본에 챕터별 명단 표는 없다 —
+    /// 스크립트가 유일한 출처다. 사건의 깃발 조건은 안 따지고 모두 돈 것으로 본다(이야기대로 진행했다고 친다) — 조건 없는 시작 사건을 먼저 돌린다.
+    /// 연대표에 없는 챕터면 그대로 둔다.
+    /// 인물 자료(명부)는 건드리지 않고, 명부에 없는 인물만 .chr 처음 값으로 넣는다.
+    /// </summary>
+    internal bool RosterAsOf(int chapter)
+    {
+        var episodes = host.EpisodesScr.Episodes();
+        if (episodes.FirstOrDefault(e => e.Chapter == chapter) is not { } target) return false;
+        var sets = new Dictionary<int, HashSet<int>>();
+        HashSet<int> Set(int party) => sets.TryGetValue(party, out var s) ? s : sets[party] = [];
+        foreach (var ep in episodes.Where(e => e.No < target.No).OrderBy(e => e.No))
+        {
+            if (MosesScene.LoadChapterFile(ep.Chapter) is not { } chp) continue;
+            // 조건 없는 사건(챕터를 열자마자 도는 것)을 먼저, 깃발 조건이 붙은 사건을 그 뒤에 번호 차례로 — Chp 13 은 시작 사건 4 가
+            // 넷을 넣고 나중에 깃발 99 로 사건 3 이 둘을 옮긴다. 번호 차례로만 돌리면 3 이 4 보다 먼저라 둘이 도로 들어왔다.
+            foreach (var ev in chp.Events.Where(e => e.Conditions.All(c => c.Code == 0))
+                         .Concat(chp.Events.Where(e => !e.Conditions.All(c => c.Code == 0))))
+                foreach (var a in ev.Actions)
+                {
+                    int A(int i) => i < a.Args.Length ? a.Args[i] : 0;
+                    switch (a.Code)
+                    {
+                        case 801 when A(1) > 0: Set(A(0)).Add(A(1)); break;
+                        case 802: Set(A(0)).Remove(A(1)); break;
+                        case 803 when A(0) != A(1): Set(A(1)).UnionWith(Set(A(0))); break;   // [A, B] — A 의 인원을 B 에 더한다(FieldScene 803)
+                        case 804 when A(0) > 0: Set(A(1)).Remove(A(0)); Set(A(2)).Add(A(0)); break;
+                    }
+                }
+        }
+        foreach (int party in sets.Keys.Concat(_partyBank.Keys).Append(host.EpisodesScr._partyNo).Distinct().ToList())
+        {
+            var members = party == host.EpisodesScr._partyNo ? host.Mos._members : BankFor(party).Members;
+            members.Clear();
+            foreach (int chr in Set(party))
+            {
+                members.Add(chr);
+                if (!host._party.ContainsKey(chr) && host._db?.Character(chr) is { } c) host._party[chr] = c;
+            }
+        }
+        return true;
+    }
+
     /// <summary>연대표에서 다른 파티의 에피소드로 갈 때 — 지금 파티를 은행에 넣고 그 파티를 꺼낸다(원본 <c>[0x101b6894] = 파티</c>).</summary>
     internal void SwitchParty(int to)
     {

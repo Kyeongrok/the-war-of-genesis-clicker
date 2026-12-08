@@ -68,7 +68,7 @@
                     x:Name="BodyAbilitiesMenuItem"
                     AutomationProperties.AutomationId="BodyAbilitiesMenuItem"
                     Click="BodyAbilitiesMenuItem_Click"
-                    Header="체질 — 배울 수 있는 어빌리티(_B)" />
+                    Header="체질 — 배울 수 있는 어빌리티 · 성장률(_B)" />
                 <MenuItem
                     x:Name="Part1AttackEditMenuItem"
                     AutomationProperties.AutomationId="Part1AttackEditMenuItem"

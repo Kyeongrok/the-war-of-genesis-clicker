@@ -2,16 +2,16 @@
     x:Class="WarOfGenesis.Editor.BodyAbilitiesWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="개발 — 체질(계열)별 배울 수 있는 어빌리티"
+    Title="개발 — 체질(계열)별 배울 수 있는 어빌리티 · 성장률"
     Width="1100"
-    Height="700"
+    Height="820"
     WindowStartupLocation="CenterOwner">
     <DockPanel Margin="8">
         <TextBlock
             Margin="0,6,0,0"
             DockPanel.Dock="Bottom"
             Foreground="DimGray"
-            Text="직업마다 배울 수 있는 어빌리티(11칸). 계열(사이클론·타키리온·포스트럴·아크로스트·오즈마) × 형(일반·공격·방어·고속·보조)마다 1·2단계 공통 목록 한 벌을 고치면 두 단계에 같이 들어간다. 2단계에만 있는 것·3단계·몬스터 직업은 제 줄에서. 저장하면 저장소 assets/data/jobs/*.json 에 쓰고 게임(duel-dx)이 그것을 읽는다."
+            Text="직업마다 배울 수 있는 어빌리티(11칸)와 레벨업 성장률. 계열(사이클론·타키리온·포스트럴·아크로스트·오즈마) × 형(일반·공격·방어·고속·보조)마다 1·2단계 공통 목록 한 벌을 고치면 두 단계에 같이 들어간다. 2단계에만 있는 것·3단계·몬스터 직업은 제 줄에서. 저장하면 저장소 assets/data/jobs/*.json 에 쓰고 게임(duel-dx)이 그것을 읽는다."
             TextWrapping="Wrap" />
 
         <Grid>
@@ -123,6 +123,44 @@
                         VerticalAlignment="Center"
                         Foreground="DimGray" />
                 </StackPanel>
+
+                <!--  레벨업 성장률 — 행 = 그 계열의 직업(단계), 열 = LP · TP · PSY · DEP · DEX(%). 칸을 두 번 눌러 고친다.  -->
+                <DockPanel
+                    Height="210"
+                    Margin="0,8,0,0"
+                    DockPanel.Dock="Bottom">
+                    <TextBlock
+                        Margin="0,0,0,4"
+                        DockPanel.Dock="Top"
+                        FontWeight="Bold"
+                        Text="레벨업 성장률 % — 레벨이 하나 오를 때 오르는 수치 = 성장률 × 그 인물의 처음 능력치 ÷ 100. 칸을 두 번 눌러 고친다."
+                        TextWrapping="Wrap" />
+                    <DataGrid
+                        x:Name="GrowthTable"
+                        AutomationProperties.AutomationId="BodyGrowthTable"
+                        AutoGenerateColumns="False"
+                        CanUserAddRows="False"
+                        CanUserDeleteRows="False"
+                        CanUserReorderColumns="False"
+                        CanUserSortColumns="False"
+                        CellEditEnding="GrowthTable_CellEditEnding"
+                        GridLinesVisibility="All"
+                        HeadersVisibility="Column"
+                        SelectionUnit="Cell">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn
+                                Width="*"
+                                Binding="{Binding Label, Mode=OneWay}"
+                                Header="직업"
+                                IsReadOnly="True" />
+                            <DataGridTextColumn Width="70" Binding="{Binding Lp, UpdateSourceTrigger=LostFocus}" Header="LP" />
+                            <DataGridTextColumn Width="70" Binding="{Binding Tp, UpdateSourceTrigger=LostFocus}" Header="TP" />
+                            <DataGridTextColumn Width="70" Binding="{Binding Psy, UpdateSourceTrigger=LostFocus}" Header="PSY" />
+                            <DataGridTextColumn Width="70" Binding="{Binding Dep, UpdateSourceTrigger=LostFocus}" Header="DEP" />
+                            <DataGridTextColumn Width="70" Binding="{Binding Dex, UpdateSourceTrigger=LostFocus}" Header="DEX" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
 
                 <!--  열 = 형(일반·공격·방어·고속·보조)과 3단계, 행 = 어빌리티 칸. 칸을 고르고 추가·삭제한다.  -->
                 <DataGrid
