@@ -12,7 +12,7 @@ namespace DuelDx;
 /// 세는 곳은 셋이다: 기술을 한 번 쓸 때(<see cref="Cast"/> — <c>UseWorkRoutine</c> 의 비용 치르는 자리),
 /// 맞힐 때마다(<see cref="Hit"/> · <see cref="Heal"/> — <c>ApplyWork</c>), 쓰러뜨릴 때(<see cref="Kill"/>).
 /// <b>내가 움직이는 편(편 4)의 대장</b>이 한 것만 센다 — 군단 부하가 한 것은 안 센다. 전투가 끝나면(<see cref="Finish"/>)
-/// 그 판의 것을 누적 파일(<c>stats.json</c>)에 더하고, 「통계 보내기」를 켰으면 요약 한 덩이를 받는 곳(<c>tools/stats-worker</c>)으로 보낸다.
+/// 그 판의 것을 누적 파일(<c>stats.json</c>)에 더하고, 「통계 보내기」를 켰으면 어빌리티 셈만 받는 곳(<c>tools/stats-worker</c>)으로 보낸다.
 /// 전투 도중에 세이브를 불러오면 그 판의 셈은 처음부터 다시 한다(세이브에 안 싣는다).
 /// </remarks>
 internal sealed class BattleStats(GameWindow host)
@@ -72,42 +72,17 @@ internal sealed class BattleStats(GameWindow host)
     /// <summary>방금 기술을 쓴 유닛과 그 work — 「연」의 막타는 일반 공격 work 로 맞아서, 그 피해를 쓴 기술 몫으로 돌리는 데 쓴다.</summary>
     private (UnitState? User, WorkData? Work) _cast;
 
-    /// <summary>이 게임을 켠 뒤 캐릭터 에디터로 무엇을 바꿨나 — 그런 판의 수치는 따로 본다(보내는 요약의 표시).</summary>
-    internal bool _charEdited;
-
     internal static string TotalPath => UserDataFolder.File("stats.json");
     internal static string InstallPath => UserDataFolder.File("install-id.txt");
     internal static string QueueFolder => UserDataFolder.File("stats-queue");
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = false };
 
-    /// <summary>이 판을 연 때(실제 시계, 초) — 걸린 시간을 잰다. 전투 도중에 세이브를 불러오면 불러온 때부터다.</summary>
-    private double _startedAt;
-
-    /// <summary>
-    /// 이 판에서 내 인물이 기술(기본공격 포함)을 쓴 횟수를 조작 방식으로 가른 것 — 패드를 잡고 있을 때와 키보드 · 마우스일 때(사용자 요청).
-    /// 패드로 하는 사람이 얼마나 되는지 보려는 것이다.
-    /// </summary>
-    private int _padActs, _keyActs;
-
-    /// <summary>이 판의 타이밍 어택(모드 &gt; 밸런스) — 띠가 뜬 횟수, 박자 둘을 다 맞춘 횟수, 하나만 맞춘 횟수.</summary>
-    private int _timedShown, _timedBoth, _timedOne;
-
-    /// <summary>타이밍 어택의 띠가 한 번 끝났다 — <paramref name="hits"/> 는 맞춘 박자 수.</summary>
-    internal void Timed(int hits)
-    {
-        _timedShown++;
-        if (hits >= 2) _timedBoth++;
-        else if (hits == 1) _timedOne++;
-    }
-
     /// <summary>전투를 새로 열 때 — 그 판의 셈을 비운다.</summary>
     internal void Reset()
     {
         _battle.Clear();
         _cast = default;
-        _startedAt = host._realTime;
-        _padActs = _keyActs = _timedShown = _timedBoth = _timedOne = 0;
     }
 
     /// <summary>
@@ -134,7 +109,6 @@ internal sealed class BattleStats(GameWindow host)
     {
         if (RowFor(a, w) is not { } row) return;
         row.Uses++;
-        if (host.Pad.Active) _padActs++; else _keyActs++;
     }
 
     /// <summary>한 대 맞혔다 — <paramref name="dealt"/> 는 실제로 깎인 HP.</summary>
@@ -191,7 +165,7 @@ internal sealed class BattleStats(GameWindow host)
         {
             Directory.CreateDirectory(UserDataFolder.Path);
             File.WriteAllText(TotalPath, JsonSerializer.Serialize(new Lifetime(_totalBattles, _totalWins, total.ToDictionary(p => p.Key.ToString(), p => p.Value)), Json));
-            if (CanUpload) Enqueue(won);
+            if (CanUpload) Enqueue();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* 못 적어도 게임은 그대로 간다 */ }
         UploadInBackground();
@@ -220,39 +194,18 @@ internal sealed class BattleStats(GameWindow host)
         return id;
     }
 
-    /// <summary>이 판의 요약을 보낼 줄(파일 하나)에 세운다 — 인터넷이 없으면 다음에 켤 때 다시 보낸다.</summary>
-    private void Enqueue(bool won)
+    /// <summary>
+    /// 이 판의 어빌리티 셈을 보낼 줄(파일 하나)에 세운다 — 인터넷이 없으면 다음에 켤 때 다시 보낸다.
+    /// 판 요약(전투 번호 · 승패 · 턴 · 시간 · 화면 설정 · 켠 모드 …)은 보내지 않는다 — 전송량을 줄이려고 뺐다(2026-12-15, 사용자 요청).
+    /// <c>report</c> 는 다시 보낼 때 받는 쪽이 한 번만 넣게 하는 번호다.
+    /// </summary>
+    private void Enqueue()
     {
         string report = Guid.NewGuid().ToString();
         var body = new
         {
             v = 1,
             report,
-            install = InstallId(),
-            version = GameWindow.AppVersion.TrimStart('v'),
-            battle = host._scene.Id,
-            difficulty = host.Btl._difficulty,
-            outcome = won ? "win" : "lose",
-            turns = host.Btl._turnNo,
-            seconds = (int)Math.Clamp(host._realTime - _startedAt, 0, 86400),
-            // pad · keys = 내 인물이 기술을 쓴 횟수(패드로 / 키보드 · 마우스로), timedHit = 타이밍 어택을 켰나, timed = [띠가 뜬 횟수, 둘 다 맞춤, 하나만 맞춤]
-            // tachyrion = 모드 > 타키리온 개편을 켠 판인가 — 켠 판과 끈 판의 어빌리티 쓰임을 견주려고(사용자 요청)
-            flags = new
-            {
-                charEdit = _charEdited, soulWeight = host.TuningScr._soulWeight, fullSoul = host._fullSoulAtStart,
-                pad = _padActs, keys = _keyActs, timedHit = host._timedHit, timedAim = host._timedAim, timed = new[] { _timedShown, _timedBoth, _timedOne },
-                tachyrion = host._tachyrionRework,
-                // 화면 설정과 기기 갈래(사용자 요청 menu-61) — res = 설정의 해상도, zoom = 배율 %(0 = 자동), screen = 모니터 크기,
-                // platform = desktop · laptop · umpc · deck · wine(PlatformInfo — 기종 이름은 안 보낸다), touch = 터치 화면이 있나
-                res = $"{host._viewW}x{host._viewH}", zoom = host._zoomPercent, battleZoom = host._battleZoomPercent, fullscreen = host._fullscreen,
-                hiResUi = host._hiResUi, font = host._fontScalePercent,
-                platform = PlatformInfo.Current.Kind, touch = PlatformInfo.Current.Touch, screen = PlatformInfo.Current.Screen,
-                // 원본 설치본 폴더 이름(사용자 요청 menu-111) — 어떤 설치본 · 압축본을 쓰는지 보려고. 마지막 폴더 이름만(「창세기전3 파트2」) 보내고
-                // 앞의 경로(C:\Users\<이름>\…)는 안 보낸다. 모르면 null. part1Only = 파트2 원본 없이 파트1 만 도는 판(menu-109).
-                part2Dir = DirName(OriginalGame.Root), part1Dir = DirName(Part1Game.Root), part1Only = OriginalGameSetup.Part1Only,
-                // 켜 둔 모드 이름들(모드 창의 체크 줄 · 원본이 아닌 고르기, 사용자 요청 menu-112)
-                mods = host.TuningScr.EnabledMods(),
-            },
             skills = _battle.Select(p => new
             {
                 chr = p.Key.Chr, ability = p.Key.Ability, work = p.Key.Work, level = p.Key.Level,

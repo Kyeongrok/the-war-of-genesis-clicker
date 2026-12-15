@@ -62,7 +62,6 @@ internal sealed class Part1CharEdit(GameWindow host, CharEditScreen ed)
     /// <summary>바꾼 것을 판 위의 그 인물에게도 — 인물 자료 · 싸움 자료를 다시 읽게 하고 어빌리티 목록 · 레벨 · 능력치 · 최대 HP · 그림 · 얼굴 · 목소리를 새로.</summary>
     internal void Changed(int code)
     {
-        host.Stats._charEdited = true;
         host._db?.ForgetPart1Characters();
         host.Btl.Part1.Forget(code);
         host.Btl.RefreshPart1Abilities(code);
@@ -188,7 +187,6 @@ internal sealed class Part1CharEdit(GameWindow host, CharEditScreen ed)
     {
         if (delta > 0) host.Part1.Bag.Add(item);
         else if (!host.Part1.Bag.Remove(item)) return;
-        host.Stats._charEdited = true;
     }
 
     internal static readonly (int Dx, int Delta)[] LevelSteps = [(170, -10), (214, -1), (258, 1), (302, 10)];

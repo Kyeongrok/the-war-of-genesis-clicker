@@ -1,8 +1,8 @@
 // 전투 통계를 받는 Cloudflare Worker — 게임(duel-dx/System/BattleStats.cs)이 전투가 끝날 때 요약 한 덩이를 보낸다.
 //
-//   POST /v1/battle   전투 한 판의 요약(JSON)을 D1 에 넣는다. 같은 report 번호는 한 번만 들어간다(다시 보내도 안 겹친다).
+//   POST /v1/battle   전투 한 판의 어빌리티 셈(skills)을 D1 의 skill_stats 에 넣는다. 같은 report 번호는 한 번만 들어간다(다시 보내도 안 겹친다).
 //   GET  /v1/top      어빌리티별 합계(쓴 횟수 · 피해 · 처치) — 모은 것 전체의 집계만 낸다.
-//   GET  /dashboard   대시보드 페이지(dashboard.js) — /v1/dashboard?version= 에서 집계를 받아 그린다. 지금은 누구나 볼 수 있다.
+//   GET  /dashboard   대시보드 페이지(dashboard.js) — /v1/dashboard 에서 어빌리티 · 인물 집계를 받아 그린다. 지금은 누구나 볼 수 있다.
 //   POST /v1/bug      버그 리포트 한 건(게임의 「버그 리포트」 창, duel-dx/System/BugReport.cs) — {id} 를 돌려준다. 설치마다 한 시간에 10 건까지.
 //   GET  /v1/bugs?since=<id>&status=new        받은 버그 리포트(관리자만 — Authorization: Bearer <BUG_ADMIN_KEY>)
 //   POST /v1/bugs/<id>/status {status, note, reply}   버그 리포트의 상태를 바꾼다(관리자만) — reply 는 보낸 사람에게 보이는 답(창세기전3만)
@@ -15,7 +15,7 @@
 // 누가 보냈는지는 설치할 때 만든 무작위 번호(install)뿐이다. IP 는 적지 않는다.
 
 import { DASHBOARD_HTML } from './dashboard.js';
-import { ABILITIES, CHARACTERS, BATTLES, CHAPTERS, BRANCHES, BRANCH_ORDER } from './names.js';
+import { ABILITIES, CHARACTERS } from './names.js';
 
 const MAX_BODY = 64 * 1024, MAX_SKILLS = 300;
 
@@ -31,18 +31,12 @@ async function postBattle(request, env) {
   if (raw.length > MAX_BODY) return json({ error: 'too large' }, 413);
   let b;
   try { b = JSON.parse(raw); } catch { return json({ error: 'bad json' }, 400); }
-  if (!b || b.v !== 1 || !isId(b.report) || !isId(b.install) || !Array.isArray(b.skills) || b.skills.length > MAX_SKILLS)
+  if (!b || b.v !== 1 || !isId(b.report) || !Array.isArray(b.skills) || b.skills.length > MAX_SKILLS)
     return json({ error: 'bad report' }, 400);
-
-  const outcome = ['win', 'lose', 'quit'].includes(b.outcome) ? b.outcome : 'quit';
-  const head = await env.DB.prepare(
-    `INSERT OR IGNORE INTO battles (report, received_at, install, version, battle, difficulty, outcome, turns, flags, seconds)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(b.report, new Date().toISOString(), b.install, text(b.version, 32), int(b.battle, 99999), int(b.difficulty, 99),
-          outcome, int(b.turns, 99999), JSON.stringify(b.flags ?? {}).slice(0, 2048),
-          Number.isFinite(b.seconds) ? int(b.seconds, 86400) : null)   // 걸린 시간 — 옛 판 게임은 안 보낸다
-    .run();
-  if (!head.meta.changes) return json({ ok: true, duplicate: true });   // 이미 받은 것 — 다시 보낸 것이다
+  // 판 요약(battles 표 — 승패 · 턴 · 환경 · 켠 모드)은 받지 않는다(2026-12-15, 전송량을 줄이려고). 옛 판 게임이 실어 보내는 그 칸들은 버린다.
+  // 같은 report 를 다시 보내면(답을 못 받은 재전송) 한 번만 넣는다 — skill_stats_report 색인으로 본다.
+  if (await env.DB.prepare('SELECT 1 FROM skill_stats WHERE report = ? LIMIT 1').bind(b.report).first())
+    return json({ ok: true, duplicate: true });
 
   const row = env.DB.prepare(
     `INSERT INTO skill_stats (report, chr, ability, work, level, uses, hits, damage, kills, heal) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
@@ -55,7 +49,7 @@ async function postBattle(request, env) {
 }
 
 // 집계 결과를 잠깐 들고 있는다 — D1 은 훑은 줄을 모두 「읽은 줄」로 센다(하루 무료 500만 줄).
-// 대시보드는 기간 안의 battles 를 한 번(어빌리티 · 인물 탭은 skill_stats 도 한 번) 읽고, 같은 조건은 CACHE_MS 동안 cache 표의 한 줄로 돌려준다.
+// 대시보드는 skill_stats 를 한 번 묶어 읽고, CACHE_MS 동안 cache 표의 한 줄로 돌려준다.
 // workers.dev 에서는 Cache API 가 안 들으니 D1 의 작은 표에 둔다. 같은 isolate 안에서는 메모리에서 바로 준다.
 // 통계는 몇 시간 늦어도 괜찮다 — 15분이던 때 하루 읽기 한도(500만 줄)를 넘었다(2026-10-31).
 const CACHE_MS = 6 * 60 * 60 * 1000;
@@ -84,139 +78,27 @@ async function getTop(env) {
     `SELECT ability, work, SUM(uses) AS uses, SUM(hits) AS hits, SUM(damage) AS damage, SUM(kills) AS kills, SUM(heal) AS heal,
             COUNT(DISTINCT report) AS battles
      FROM skill_stats GROUP BY ability, work ORDER BY uses DESC LIMIT 200`).all();
-  const total = await env.DB.prepare(`SELECT COUNT(*) AS battles, COUNT(DISTINCT install) AS installs FROM battles`).first();
+  const total = await env.DB.prepare(`SELECT COUNT(DISTINCT report) AS battles FROM skill_stats`).first();
   return { total, skills: results };
 }
 
-// 대시보드 집계 — 기간(days: 최근 N일, 0 이면 전체 · 기본 7) 안의 판만 읽는다. battles_received 색인(migrations/0003)으로 그 앞 줄만 훑는다.
-// part=battles : 전투 표를 한 번만 읽어(판마다 한 줄) 타일 · 버전 목록 · 분기 · 날짜 · 환경 · 모드를 여기서 센다 — 예전에는 집계마다 표를 다시 훑어 17번 읽었다.
-// part=skills  : 어빌리티 · 인물 탭을 열 때만 — skill_stats 를 기간 안 판과 이어 한 번 읽는다.
-// 거르기: 버전 · 타키리온 개편(tachyrion=1 켠 판 · 0 끈 판) · 캐릭터 에디터 뺌(noedit=1). 그 칸이 생기기 전 판(v0.34 까지)은 개편을 끈 판으로 센다.
-const PARTS = ['battles', 'skills'];
-const DAY_CHOICES = [7, 30, 0];
-const since = (days) => (days ? new Date(Date.now() - days * 86400000).toISOString() : '');
-// 직접 지정한 기간(from · to = 한국 날짜 YYYY-MM-DD, to 는 그날까지) → received_at(UTC ISO) 범위 [lo, hi).
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const kstStart = (d) => new Date(d + 'T00:00:00+09:00').toISOString();
-const kstNext = (d) => new Date(new Date(d + 'T00:00:00+09:00').getTime() + 86400000).toISOString();
-// 기간 → SQL 조건(열 이름 col) · 묶을 값.
-function rangeWhere(range, col) {
-  if (range.from || range.to) {
-    const w = [], a = [];
-    if (range.from) { w.push(`${col} >= ?`); a.push(kstStart(range.from)); }
-    if (range.to) { w.push(`${col} < ?`); a.push(kstNext(range.to)); }
-    return [w, a];
-  }
-  return range.days ? [[`${col} >= ?`], [since(range.days)]] : [[], []];
-}
-// 받은 때(UTC ISO) → 한국 날짜 · 주(그 주 월요일) · 달.
-const kstDay = (iso) => new Date(new Date(iso).getTime() + 9 * 3600000).toISOString().slice(0, 10);
-const kstWeek = (day) => { const t = new Date(day + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() - (t.getUTCDay() + 6) % 7); return t.toISOString().slice(0, 10); };
-
-async function getDashboard(version, noedit, tachyrion, range, env, part) {
-  if (part === 'skills') return getSkills(version, noedit, tachyrion, range, env);
-  const [rw, ra] = rangeWhere(range, 'received_at');
-  const rows = (await env.DB.prepare(
-    `SELECT received_at, install, version, battle, outcome, turns, seconds, flags FROM battles ${rw.length ? 'WHERE ' + rw.join(' AND ') : ''}`)
-    .bind(...ra).all()).results;
-  for (const r of rows) { try { r.f = JSON.parse(r.flags) || {}; } catch { r.f = {}; } }
-  // 버전 목록은 버전 거르기 전의 것(고르는 상자에 다른 버전도 보이게).
-  const versions = [...new Set(rows.map((r) => r.version))].sort((a, b) => b.localeCompare(a, undefined, { numeric: true })).slice(0, 50);
-  const picked = rows.filter((r) => (!version || r.version === version) && (!noedit || r.f.charEdit !== true)
-    && (tachyrion === '' || String(r.f.tachyrion ? 1 : 0) === tachyrion));
-
-  const total = { battles: picked.length, installs: new Set(picked.map((r) => r.install)).size, wins: 0, turns: 0, secSum: 0, secN: 0 };
-  for (const r of picked) { total.wins += r.outcome === 'win'; total.turns += r.turns; if (r.seconds != null) { total.secSum += r.seconds; total.secN++; } }
-
-  // 묶음 — 키마다 판 수와 설치 수(뒤에 더 붙일 칸은 add 가).
-  const group = (keyOf, add) => {
-    const m = new Map();
-    for (const r of picked) {
-      for (const k of [].concat(keyOf(r))) {
-        let g = m.get(k);
-        if (!g) m.set(k, g = { k, battles: 0, inst: new Set() });
-        g.battles++; g.inst.add(r.install);
-        add?.(g, r);
-      }
-    }
-    return [...m.values()].map(({ inst, ...g }) => ({ ...g, installs: inst.size }));
-  };
-  const top = (list, n) => list.sort((a, b) => b.battles - a.battles).slice(0, n);
-
-  const battles = top(group((r) => r.battle, (g, r) => {
-    g.wins = (g.wins || 0) + (r.outcome === 'win'); g.turnSum = (g.turnSum || 0) + r.turns;
-    g.secSum = (g.secSum || 0) + (r.seconds ?? 0); g.secN = (g.secN || 0) + (r.seconds != null);
-  }), 300).map((g) => ({ battle: g.k, n: g.battles, wins: g.wins, turns: g.turnSum / g.battles, secSum: g.secSum, secN: g.secN }));
-  // 날짜별 탭 — 한국 날짜로 하루 · 주(월요일 시작) · 달마다, 그리고 하루 × 버전.
-  for (const r of picked) { r.day = kstDay(r.received_at); }
-  const winsOf = (g, r) => { g.wins = (g.wins || 0) + (r.outcome === 'win'); };
-  const period = (keyOf) => group(keyOf, winsOf).map((g) => ({ key: g.k, battles: g.battles, installs: g.installs, wins: g.wins || 0 }))
-    .sort((a, b) => b.key.localeCompare(a.key));
-  const days_ = {
-    day: period((r) => r.day).slice(0, 400),
-    week: period((r) => kstWeek(r.day)).slice(0, 200),
-    month: period((r) => r.day.slice(0, 7)).slice(0, 120),
-    dayVersion: group((r) => r.day + '|' + r.version)
-      .map((g) => ({ day: g.k.split('|')[0], version: g.k.split('|')[1], battles: g.battles, installs: g.installs }))
-      .sort((a, b) => b.day.localeCompare(a.day) || b.version.localeCompare(a.version, undefined, { numeric: true })).slice(0, 400),
-  };
-
-  // 환경 · 설정(flags 의 값) — 그 칸을 안 보낸 옛 판은 k 가 null 로 한 줄에 모인다(대시보드가 「자료 없음」으로 따로 적는다).
-  // 조작 방식 — 기술을 패드로 더 많이 썼으면 pad, 패드를 조금이라도 썼으면 mixed, 아니면 keys.
-  const control = (f) => f.pad == null ? null : f.pad > f.keys ? 'pad' : f.pad > 0 ? 'mixed' : 'keys';
-  const ENV = { platform: 'platform', control, res: 'res', screen: 'screen', fullscreen: 'fullscreen', hiResUi: 'hiResUi',
-                font: 'font', zoom: 'zoom', touch: 'touch', part2Dir: 'part2Dir', part1Dir: 'part1Dir' };
-  const envRows = Object.fromEntries(Object.entries(ENV).map(([key, get]) =>
-    [key, top(group((r) => { const v = typeof get === 'function' ? get(r.f) : r.f[get]; return v === undefined ? null : v; }), 40)]));
-  // 켠 모드(flags.mods, menu-112) — 판마다 여럿. 비중의 밑은 mods 칸을 보낸 판 수.
-  const withMods = picked.filter((r) => Array.isArray(r.f.mods));
-  const mods = top(group((r) => (Array.isArray(r.f.mods) ? r.f.mods : [])), 60);
-  const modBase = { battles: withMods.length, installs: new Set(withMods.map((r) => r.install)).size };
-
-  return { total, versions, battles, days: days_, env: envRows, mods, modBase };
-}
-
-async function getSkills(version, noedit, tachyrion, range, env) {
-  const [where, args] = rangeWhere(range, 'b.received_at');
-  if (version) { where.push('b.version = ?'); args.push(version); }
-  if (noedit) where.push(`b.flags NOT LIKE '%"charEdit":true%'`);
-  if (tachyrion === '1') where.push(`COALESCE(json_extract(b.flags, '$.tachyrion'), 0) = 1`);
-  if (tachyrion === '0') where.push(`COALESCE(json_extract(b.flags, '$.tachyrion'), 0) = 0`);
-  const rows = (await env.DB.prepare(
-    `SELECT s.report, (b.battle >= 20000) AS p1, s.chr, s.ability, s.work, s.uses, s.hits, s.damage, s.kills, s.heal
-     FROM battles b JOIN skill_stats s ON s.report = b.report ${where.length ? 'WHERE ' + where.join(' AND ') : ''}`).bind(...args).all()).results;
-  // p1 = 파트1 전투(20000 + 번호)의 것 — 어빌리티 순위를 파트1 · 파트2 로 나눈다(menu-110).
-  const sum = (keyOf, head) => {
-    const m = new Map();
-    for (const r of rows) {
-      const k = keyOf(r);
-      let g = m.get(k);
-      if (!g) m.set(k, g = { ...head(r), uses: 0, hits: 0, damage: 0, kills: 0, heal: 0, reports: new Set() });
-      g.uses += r.uses; g.hits += r.hits; g.damage += r.damage; g.kills += r.kills; g.heal += r.heal; g.reports.add(r.report);
-    }
-    return [...m.values()].map(({ reports, ...g }) => ({ ...g, battles: reports.size }));
-  };
-  return {
-    abilities: sum((r) => `${r.p1}|${r.ability}|${r.work}`, (r) => ({ p1: r.p1, ability: r.ability, work: r.work })),
-    chars: sum((r) => `${r.chr}|${r.ability}|${r.work}`, (r) => ({ chr: r.chr, ability: r.ability, work: r.work })),
-  };
+// 대시보드 집계 — 어빌리티 · 인물 탭(모은 것 전체). 판 요약(battles)을 안 받게 되어 기간 · 버전 · 타키리온 거르기는 없다.
+// 파트1 인물은 20000 + 번호라 어빌리티 순위를 파트1 · 파트2 로 나누는 것(menu-110)은 인물 번호로 가른다.
+async function getDashboard(env) {
+  const stat = `SUM(uses) AS uses, SUM(hits) AS hits, SUM(damage) AS damage, SUM(kills) AS kills, SUM(heal) AS heal, COUNT(DISTINCT report) AS battles`;
+  const [abilities, chars, total] = await env.DB.batch([
+    env.DB.prepare(`SELECT (chr >= 20000) AS p1, ability, work, ${stat} FROM skill_stats GROUP BY p1, ability, work`),
+    env.DB.prepare(`SELECT chr, ability, work, ${stat} FROM skill_stats GROUP BY chr, ability, work`),
+    env.DB.prepare(`SELECT COUNT(DISTINCT report) AS battles FROM skill_stats`),
+  ]);
+  return { total: total.results[0], abilities: abilities.results, chars: chars.results };
 }
 
 // 이름 표는 코드에 있으니 cache 표에 넣지 않고 내보낼 때 붙인다.
-const NAMES = JSON.stringify({ abilities: ABILITIES, characters: CHARACTERS, battles: BATTLES, chapters: CHAPTERS, branches: BRANCHES, branchOrder: BRANCH_ORDER });
+const NAMES = JSON.stringify({ abilities: ABILITIES, characters: CHARACTERS });
 
-async function dashboard(url, env) {
-  const version = (url.searchParams.get('version') || '').slice(0, 32);
-  if (version && !/^[0-9A-Za-z.+_-]+$/.test(version)) return json({ error: 'bad version' }, 400);
-  const noedit = url.searchParams.get('noedit') === '1';
-  const t = url.searchParams.get('tachyrion'), tachyrion = t === '1' || t === '0' ? t : '';
-  const p = url.searchParams.get('part'), part = PARTS.includes(p) ? p : 'battles';
-  const d = Number(url.searchParams.get('days') ?? 7), days = DAY_CHOICES.includes(d) ? d : 7;
-  const f = url.searchParams.get('from') || '', to = url.searchParams.get('to') || '';
-  if ((f && !DATE_RE.test(f)) || (to && !DATE_RE.test(to))) return json({ error: 'bad date' }, 400);
-  const range = f || to ? { from: f, to } : { days };
-  const rangeKey = f || to ? `${f}~${to}` : days;
-  const body = await cached(env, `dashboard6|${part}|${rangeKey}|${version}|${noedit ? 1 : 0}|${tachyrion}`, () => getDashboard(version, noedit, tachyrion, range, env, part));
+async function dashboard(env) {
+  const body = await cached(env, 'dashboard7', () => getDashboard(env));
   return jsonText(body.slice(0, -1) + ',"names":' + NAMES + '}');
 }
 
@@ -348,7 +230,7 @@ async function fd2Summary(env) {
 }
 
 // 맨 위 오버뷰(관리자만) — 게임마다 플레이 시간(24시간 · 7일 · 30일 · 전체)과 버그 리포트 수(전체 · 새로 온 것).
-// 시간은 창세기전3 · 용의기사2 모두 전투 기록의 걸린 시간 합이다. 전투 표가 커서 시간은 cached()(6시간)로 묵히고, 리포트 수는 바로 센다.
+// 시간은 용의기사2 전투 기록의 걸린 시간 합이다(창세기전3 은 판 요약을 안 받게 되어 없다). 시간은 cached()(6시간)로 묵히고, 리포트 수는 바로 센다.
 async function overview(env) {
   const ago = (ms) => new Date(Date.now() - ms).toISOString();
   const day = ago(864e5), week = ago(7 * 864e5), month = ago(30 * 864e5);
@@ -356,8 +238,7 @@ async function overview(env) {
     `SELECT COALESCE(SUM(CASE WHEN ${at} >= ? THEN seconds END), 0) AS day, COALESCE(SUM(CASE WHEN ${at} >= ? THEN seconds END), 0) AS week,
             COALESCE(SUM(CASE WHEN ${at} >= ? THEN seconds END), 0) AS month,
             COALESCE(SUM(seconds), 0) AS total FROM ${table}`).bind(day, week, month).first();
-  const play = JSON.parse(await cached(env, 'overview-play2', async () => ({
-    dow: await sums(env.DB, 'battles', 'received_at'),
+  const play = JSON.parse(await cached(env, 'overview-play3', async () => ({
     fd2: await sums(env.FD2_DB, 'plays', 'received_at'),
   })));
   const count = (db, table) => db.prepare(`SELECT COUNT(*) AS total, COALESCE(SUM(status = 'new'), 0) AS fresh FROM ${table}`).first();
@@ -371,7 +252,7 @@ export default {
     try {
       if (request.method === 'POST' && pathname === '/v1/battle') return await postBattle(request, env);
       if (request.method === 'GET' && pathname === '/v1/top') return jsonText(await cached(env, 'top', () => getTop(env)));
-      if (request.method === 'GET' && pathname === '/v1/dashboard') return await dashboard(url, env);
+      if (request.method === 'GET' && pathname === '/v1/dashboard') return await dashboard(env);
       if (request.method === 'POST' && pathname === '/v1/bug') return await postBug(request, env, url);
       if (request.method === 'GET' && pathname === '/v1/fd2/summary') {
         if (!isAdmin(request, env)) return json({ error: 'unauthorized' }, 401);

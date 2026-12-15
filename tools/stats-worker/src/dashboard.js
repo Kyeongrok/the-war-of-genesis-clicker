@@ -74,33 +74,20 @@ export const DASHBOARD_HTML = `<!doctype html>
   </div>
   <h1><button id="gamepick" aria-haspopup="true" aria-expanded="false">창세기전3</button> <span id="gamesub">— 전투 통계 (파트1 · 파트2)</span>
     <div id="gamemenu" hidden><button data-game="dow">창세기전3</button><button data-game="fd2">용의기사2</button><button data-game="cds">대항해시대</button><button data-game="games">게임 앱</button></div></h1>
-  <div class="sub" id="dowsub">익명으로 수집한 전투 요약입니다. 내 편 주인공이 직접 쓴 어빌리티만 셉니다(군단 부하 · 적 제외).</div>
-  <div class="filters" id="dowfilters">
-    <label>기간 <select id="period"><option value="today">오늘</option><option value="7" selected>최근 1주</option><option value="30">최근 4주</option><option value="0">전체</option><option value="custom">직접 지정</option></select></label>
-    <span id="customRange" hidden><input type="date" id="from"> ~ <input type="date" id="to"></span>
-    <label>버전 <select id="version"><option value="">전체</option></select></label>
-    <label>타키리온 개편 <select id="tachyrion"><option value="">전체</option><option value="1">켠 판</option><option value="0">끈 판</option></select></label>
-    <span id="error"></span>
-  </div>
+  <div class="sub" id="dowsub">익명으로 수집한 어빌리티 통계입니다. 내 편 주인공이 직접 쓴 어빌리티만 셉니다(군단 부하 · 적 제외).</div>
+  <div class="filters" id="dowfilters"><span class="dim">모은 것 전체입니다(기간 · 버전 거르기 없음).</span> <span id="error"></span></div>
   <div class="tiles" id="tiles"></div>
   <div class="tabs pagetabs" id="pagetabs">
-    <button data-tab="bugs">버그 리포트</button><button data-tab="ability">어빌리티</button><button data-tab="chars">인물별</button><button data-tab="battles">분기별</button>
-    <button data-tab="env">모드 · 환경</button><button data-tab="days">날짜별</button>
+    <button data-tab="bugs">버그 리포트</button><button data-tab="ability">어빌리티</button><button data-tab="chars">인물별</button>
   </div>
   <section data-tab="ability"><h2>어빌리티 순위 · 파트2 (상위 20)</h2><table id="abilities"></table></section>
   <section data-tab="ability"><h2>어빌리티 순위 · 파트1 (상위 20)</h2><table id="abilities1"></table></section>
   <section data-tab="chars"><h2>인물별 (파트마다 많이 쓴 20명 · 어빌리티 상위 20)</h2><div class="sub">파트2</div><div class="tabs" id="chartabs"></div><div class="sub">파트1</div><div class="tabs" id="chartabs1"></div><table id="chars"></table></section>
-  <section data-tab="battles"><h2>분기별</h2><table id="battles"></table></section>
-  <section data-tab="env"><h2>켠 모드</h2><div class="sub">모드 창에서 켜 둔 것입니다. 비중은 모드 칸을 보낸 판(v1.0.31 부터) 가운데 그 모드를 켠 판입니다.</div><table id="mods"></table></section>
-  <section data-tab="env"><h2>환경 · 설정</h2><div class="sub">기기 종류 · 화면 설정은 v0.36.0 부터, 조작 방식은 v0.31.1 부터 들어옵니다. 비중은 그 값을 보낸 판 가운데서입니다.</div><div class="envgrid" id="env"></div></section>
   <section data-tab="bugs"><h2>버그 리포트</h2>
     <div class="sub">창세기전3 리메이크의 「버그 리포트」로 받은 글입니다(용의기사2 는 그 게임의 버그 리포트 탭에서 봅니다). 오류 기록이 들어 있어 관리자 키(BUG_ADMIN_KEY)를 넣어야 보입니다 — 키는 이 브라우저에만 남습니다.</div>
     <div class="filters"><label>상태 <select id="bugstatus"><option value="new">새로 온 것</option><option value="all">전체</option><option value="seen">봤음</option><option value="fixed">고침</option><option value="wontfix">안 고침</option></select></label>
       <button id="bugkey">관리자 키</button><button id="bugreload">새로 고침</button><span id="bugerr" class="bad"></span></div>
     <div id="bugs" class="dim">관리자 키를 넣으면 보입니다.</div></section>
-  <section data-tab="days"><h2>날짜별</h2>
-    <div class="filters"><label>묶음 <select id="dayUnit"><option value="day">하루</option><option value="week">주(월요일 시작)</option><option value="month">달</option><option value="dayVersion">하루 · 버전</option></select></label></div>
-    <table id="daysTable"></table></section>
   <div class="tabs pagetabs" data-tab="fd2" id="fd2tabs"><button data-fd2="bugs">버그 리포트</button><button data-fd2="summary">리포트 집계</button><button data-fd2="play">플레이</button></div>
   <section data-tab="fd2" data-fd2="bugs"><h2>용의기사2 · 리포트</h2>
     <div class="filters"><label>상태 <select id="fd2status"><option value="new">새로 온 것</option><option value="all">전체</option><option value="seen">봤음</option><option value="fixed">고침</option><option value="wontfix">안 고침</option></select></label>
@@ -125,15 +112,13 @@ export const DASHBOARD_HTML = `<!doctype html>
 <script>
 const $ = (id) => document.getElementById(id);
 const n = (v) => Number(v || 0).toLocaleString('ko-KR');
-// 걸린 시간 — 초 합계와 잰 판 수로 평균을 내 「분:초」로. 잰 판이 없으면(옛 판 게임이 보낸 것) −.
+// 걸린 시간 — 초 합계와 잰 판 수로 평균을 내 「분:초」로(용의기사2 탭).
 const clock = (sum, count) => { if (!count) return '-'; const s = Math.round(sum / count); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 let data = null, sortKey = 'uses', pickedChar = null, currentTab = 'bugs';
-// 탭이 쓰는 집계 갈래(/v1/dashboard?part=) — 버그 리포트 탭은 집계가 없다. 받은 갈래는 거르기를 바꿀 때까지 다시 안 받는다.
-const TAB_PART = { ability: 'skills', chars: 'skills' };
-let loadedParts = new Set();
-const state = { version: '', tachyrion: '', days: '7', from: '', to: '' };
-let dayUnit = 'day';
+// 집계(/v1/dashboard)를 쓰는 탭 — 버그 리포트 탭은 집계가 없다. 그 탭을 처음 열 때 한 번 받는다.
+const DATA_TABS = ['ability', 'chars'];
+let loading = false;
 
 // 아래 표들은 탭으로 나눠 하나씩 보인다 — 고른 탭은 이 브라우저에 남는다
 function pickTab(tab) {
@@ -141,7 +126,7 @@ function pickTab(tab) {
   document.querySelectorAll('#pagetabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   try { localStorage.setItem('dashTab2', tab); } catch (e) { }
   currentTab = tab;
-  if (data) loadPart(tab);
+  loadPart(tab);
   if (tab === 'fd2') setTimeout(() => { if (!fd2Loaded) loadFd2(); });   // 아래 스크립트가 다 읽힌 뒤에
   if (tab === 'games') setTimeout(() => { if (!simpleLoaded[tab]) loadSimple(tab); });
   // 대항해시대 화면은 cds-remake-stats 가 내는 부품(<cds-dashboard>, /embed.js)이다 — 화면 코드는 그쪽 저장소(cds-helper)에 하나만 둔다.
@@ -212,41 +197,10 @@ function abilityTable(el, rows, sortable, limit = Infinity) {
   if (sortable) el.querySelectorAll('th.sort').forEach((th) => th.onclick = () => { sortKey = th.dataset.k; render(); });
 }
 
-// 환경 · 설정 표들 — [자료 열쇠, 제목, 값을 사람이 읽는 말로].
-const onOff = (k) => (k ? '켬' : '끔');
-const ENV_TABLES = [
-  ['platform', '기기 종류', (k) => ({ desktop: '데스크톱', laptop: '노트북', umpc: '휴대용 PC (UMPC)', deck: '스팀 덱', wine: 'Wine (리눅스 · 안드로이드 등)' }[k] || k)],
-  ['control', '조작 방식', (k) => ({ pad: '패드 위주', mixed: '패드 + 키보드 · 마우스', keys: '키보드 · 마우스' }[k] || k)],
-  ['res', '해상도 (설정)', (k) => String(k).replace('x', '×')],
-  ['screen', '모니터 크기', (k) => String(k).replace('x', '×')],
-  ['fullscreen', '전체화면', onOff],
-  ['hiResUi', '새 UI', onOff],
-  ['font', '글자 크기', (k) => k + '%'],
-  ['zoom', '배율', (k) => (Number(k) === 0 ? '자동' : k + '%')],
-  ['touch', '터치 화면', (k) => (k ? '있음' : '없음')],
-  // 원본 설치본 폴더의 마지막 이름(menu-111) — 앞 경로는 안 받는다. 없음 = 그 파트 원본을 모르는 판.
-  ['part2Dir', '파트2 설치본 폴더', (k) => String(k)],
-  ['part1Dir', '파트1 설치본 폴더', (k) => String(k)],
-];
-
-function envTables() {
-  $('env').innerHTML = ENV_TABLES.map(([key, title, label]) => {
-    const rows = (data.env && data.env[key]) || [];
-    const known = rows.filter((r) => r.k !== null), none = rows.find((r) => r.k === null);
-    const sum = known.reduce((s, r) => s + r.battles, 0);
-    return '<div><h3>' + title + '</h3><table><tr><th class="name">값</th><th>전투</th><th>설치</th><th>비중</th><th></th></tr>'
-      + (known.length ? known.map((r) => '<tr><td class="name">' + esc(label(r.k)) + '</td><td>' + n(r.battles) + '</td><td>' + n(r.installs) + '</td><td>'
-          + (100 * r.battles / sum).toFixed(1) + '%</td><td class="bar"><i style="width:' + (100 * r.battles / sum).toFixed(1) + '%"></i></td></tr>').join('')
-        : '<tr><td colspan="5" class="dim name">아직 자료가 없습니다.</td></tr>')
-      + (none ? '<tr><td class="name dim">자료 없음 (옛 판)</td><td class="dim">' + n(none.battles) + '</td><td class="dim">' + n(none.installs) + '</td><td></td><td></td></tr>' : '')
-      + '</table></div>';
-  }).join('');
-}
-
 function render() {
   const t = data.total;
   if (!t) return;
-  $('tiles').innerHTML = [[t.battles, '전투'], [t.installs, '설치'], [t.battles ? Math.round(100 * t.wins / t.battles) + '%' : '-', '승률'], [t.battles ? Math.round(t.turns / t.battles) : '-', '평균 턴'], [clock(t.secSum, t.secN), '평균 시간']]
+  $('tiles').innerHTML = [[t.battles, '전투']]
     .map(([v, label]) => '<div class="tile"><b>' + (typeof v === 'number' ? n(v) : v) + '</b><span>' + label + '</span></div>').join('');
 
   // 파트1 · 파트2 를 나눠 상위 20 개씩만(사용자 요청 menu-110). 옛 캐시(p1 칸이 없는 것)는 모두 파트2 로 본다.
@@ -255,9 +209,6 @@ function render() {
     abilityTable($('abilities1'), data.abilities.filter((r) => r.p1), true, 20);
   }
   if (data.chars) renderChars();
-  if (data.battles) renderBattles();
-  if (data.env) { renderMods(); envTables(); }
-  if (data.days) renderDays();
 }
 
 function renderChars() {
@@ -278,77 +229,18 @@ function renderChars() {
   abilityTable($('chars'), data.chars.filter((r) => r.chr === pickedChar), false, 20);
 }
 
-function renderBattles() {
-
-  // 분기마다 판 수만 보인다(사용자 요청 menu-110) — 파트2 Episode 4 · 5, 파트1 시반 슈미터 · 크림슨 크루세이더 · 아포칼립스. 분기를 모르는 전투는 그 파트의 「분기 모름」.
-  const branchOf = (id) => data.names.branches[id] || (id >= 20000 ? '파트1 · 분기 모름' : '파트2 · 분기 모름');
-  const counts = new Map();
-  for (const b of data.battles) counts.set(branchOf(b.battle), (counts.get(branchOf(b.battle)) || 0) + b.n);
-  const order = (key) => { const i = data.names.branchOrder.indexOf(key); return i < 0 ? 9999 : i; };
-  $('battles').innerHTML = '<tr><th class="name">분기</th><th>판 수</th></tr>'
-    + ([...counts.entries()].sort((a, b) => order(a[0]) - order(b[0])).map(([key, count]) =>
-        '<tr><td class="name">' + esc(key) + '</td><td>' + n(count) + '</td></tr>').join('')
-      || '<tr><td colspan="2" class="dim name">아직 자료가 없습니다.</td></tr>');
-}
-
-function renderMods() {
-  // 켠 모드(menu-112) — 판마다 여러 개라 비중의 밑은 모드 칸을 보낸 판 수다.
-  const base = (data.modBase && data.modBase.battles) || 0;
-  $('mods').innerHTML = '<tr><th class="name">모드</th><th>전투</th><th>설치</th><th>비중</th><th></th></tr>'
-    + ((data.mods || []).map((r) => '<tr><td class="name">' + esc(String(r.k)) + '</td><td>' + n(r.battles) + '</td><td>' + n(r.installs) + '</td><td>'
-        + (base ? (100 * r.battles / base).toFixed(1) + '%' : '-') + '</td><td class="bar"><i style="width:' + (base ? (100 * r.battles / base).toFixed(1) : 0) + '%"></i></td></tr>').join('')
-      || '<tr><td colspan="5" class="dim name">아직 자료가 없습니다 — 모드 칸은 v1.0.31 판부터 들어옵니다.</td></tr>');
-}
-
-// 날짜별 탭 — 한국 날짜로 하루 · 주 · 달마다(기간 안), 또는 하루 × 버전.
-function renderDays() {
-  const d = data.days || {};
-  if (dayUnit === 'dayVersion') {
-    $('daysTable').innerHTML = '<tr><th class="name">날짜</th><th class="name">버전</th><th>전투</th><th>설치</th></tr>'
-      + (d.dayVersion || []).map((r) => '<tr><td class="name">' + esc(r.day) + '</td><td class="name">' + esc(r.version) + '</td><td>' + n(r.battles) + '</td><td>' + n(r.installs) + '</td></tr>').join('');
-    return;
-  }
-  const head = { day: '날짜', week: '주(월요일)', month: '달' }[dayUnit];
-  const rows = d[dayUnit] || [];
-  const max = Math.max(1, ...rows.map((r) => r.battles));
-  $('daysTable').innerHTML = '<tr><th class="name">' + head + '</th><th>전투</th><th>설치</th><th>승률</th><th></th></tr>'
-    + (rows.map((r) => '<tr><td class="name">' + esc(r.key) + '</td><td>' + n(r.battles) + '</td><td>' + n(r.installs) + '</td><td>'
-        + (r.battles ? Math.round(100 * r.wins / r.battles) + '%' : '-') + '</td><td class="bar"><i style="width:' + (100 * r.battles / max).toFixed(1) + '%"></i></td></tr>').join('')
-      || '<tr><td colspan="5" class="dim name">이 기간에는 자료가 없습니다.</td></tr>');
-}
-
-async function fetchPart(part) {
-  const q = new URLSearchParams({ part, version: state.version, tachyrion: state.tachyrion });
-  if (state.from || state.to) { if (state.from) q.set('from', state.from); if (state.to) q.set('to', state.to); } else q.set('days', state.days);
-  const res = await fetch('/v1/dashboard?' + q);
-  if (!res.ok) throw new Error('HTTP ' + res.status);
-  return res.json();
-}
-
-// 처음 · 거르기를 바꿀 때 — 전투 표 집계(타일 · 버전 목록 · 분기 · 날짜 · 환경 · 모드)와, 지금 탭이 어빌리티 · 인물이면 그 몫도 받는다.
-async function load() {
-  $('error').textContent = '';
-  loadedParts = new Set();
-  try {
-    data = await fetchPart('battles');
-    loadedParts.add('battles');
-    const sel = $('version'), keep = state.version;
-    sel.innerHTML = '<option value="">전체</option>' + data.versions.map((v) => '<option>' + esc(v) + '</option>').join('');
-    sel.value = keep;
-    render();
-    await loadPart(currentTab);
-  } catch (e) { $('error').textContent = '불러오지 못했습니다: ' + e.message; }
-}
-
-// 탭을 열 때 그 탭의 집계를 받는다(이미 받았으면 그대로).
+// 어빌리티 · 인물 탭을 처음 열 때 집계를 한 번 받는다.
 async function loadPart(tab) {
-  const part = TAB_PART[tab];
-  if (!part || loadedParts.has(part) || !data) return;
-  loadedParts.add(part);
+  if (!DATA_TABS.includes(tab) || data || loading) return;
+  loading = true;
+  $('error').textContent = '';
   try {
-    Object.assign(data, await fetchPart(part));
+    const res = await fetch('/v1/dashboard');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    data = await res.json();
     render();
-  } catch (e) { loadedParts.delete(part); $('error').textContent = '불러오지 못했습니다: ' + e.message; }
+  } catch (e) { $('error').textContent = '불러오지 못했습니다: ' + e.message; }
+  loading = false;
 }
 // ── 버그 리포트 — 관리자 키로 /v1/bugs 를 읽고, 카드마다 상태를 바꾼다 ──
 const STATUS_NAME = { new: '새로', seen: '봤음', fixed: '고침', wontfix: '안 고침' };
@@ -425,12 +317,12 @@ function ovTile(name, main, sub) { return '<div class="tile"><span>' + name + '<
 async function loadOverview() {
   const key = bugKey();
   const cdsKey = (() => { try { return localStorage.getItem('cdsBugAdminKey') || key; } catch { return key; } })();
-  const play = { dow: null, fd2: null, cds: null }, bugs = { dow: null, fd2: null, cds: null, games: null };
+  const play = { fd2: null, cds: null }, bugs = { dow: null, fd2: null, cds: null, games: null };
   const notes = [];
   const jobs = [];
   if (key) jobs.push(fetch('/v1/overview', { headers: { Authorization: 'Bearer ' + key } }).then(async (r) => {
     if (!r.ok) throw new Error(r.status === 401 ? '키가 맞지 않습니다' : 'HTTP ' + r.status);
-    const o = await r.json(); play.dow = o.play.dow; play.fd2 = o.play.fd2; Object.assign(bugs, o.bugs);
+    const o = await r.json(); play.fd2 = o.play.fd2; Object.assign(bugs, o.bugs);
   }).catch((e) => notes.push('창세기전3 · 용의기사2 · 게임 앱: ' + e.message)));
   else notes.push('관리자 키를 넣으면 창세기전3 · 용의기사2 · 게임 앱이 보입니다.');
   // 플레이 시간 합만 내는 /v1/playtime 한 번 — 예전에는 /v1/dashboard 를 기간 넷으로 불러 열 때마다 cds D1 을 육십만 줄씩 읽었다(하루 한도를 넘김, 2026-11-25).
@@ -449,7 +341,7 @@ async function loadOverview() {
   const B = [['dow', '창세기전3'], ['fd2', '용의기사2'], ['cds', '대항해시대'], ['games', '게임 앱']];
   $('ovbugs').innerHTML = '<span class="label">버그 리포트</span>' + B.map(([g, name]) => bugs[g]
     ? ovTile(name, '새로 온 것 ' + n(bugs[g].fresh), '전체 ' + (typeof bugs[g].total === 'string' ? bugs[g].total : n(bugs[g].total))) : ovTile(name, '-', '')).join('');
-  $('ovnote').textContent = '플레이 시간 — 창세기전3 · 용의기사2 는 전투 기록의 걸린 시간 합, 대항해시대는 게임을 켜고 끈 시간 합(v1.2.44 부터 끌 때 보냄). 집계는 몇 시간 늦을 수 있습니다.'
+  $('ovnote').textContent = '플레이 시간 — 용의기사2 는 전투 기록의 걸린 시간 합(창세기전3 은 판 요약을 안 받아 없음), 대항해시대는 게임을 켜고 끈 시간 합(v1.2.44 부터 끌 때 보냄). 집계는 몇 시간 늦을 수 있습니다.'
     + (notes.length ? ' · ' + notes.join(' · ') : '');
 }
 // 플레이 시간 기간 — 일(24시간) · 주(7일) · 월(30일) · 전체. 고른 것을 기억한다.
@@ -458,7 +350,7 @@ const OV_NAMES = { day: '최근 하루', week: '최근 1주', month: '최근 30�
 function drawOvPlay() {
   $('ovperiod').value = ovPeriod;
   if (!ovData) return;
-  const P = [['dow', '창세기전3'], ['fd2', '용의기사2'], ['cds', '대항해시대']];
+  const P = [['fd2', '용의기사2'], ['cds', '대항해시대']];
   $('ovplay').innerHTML = '<span class="label">플레이 시간</span>' + P.map(([g, name]) => ovData[g]
     ? ovTile(name, hours(ovData[g][ovPeriod]), OV_NAMES[ovPeriod]) : ovTile(name, '-', '')).join('');
 }
@@ -574,23 +466,6 @@ $('bugreload').onclick = loadBugs;
 $('bugstatus').onchange = (e) => { bugState.status = e.target.value; loadBugs(); };
 loadBugs();
 
-// 기간 — 오늘(한국 날짜) · 최근 N일 · 전체 · 직접 지정(시작 · 끝 날짜, 끝은 그날까지).
-const kstToday = () => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
-function applyPeriod() {
-  const v = $('period').value;
-  $('customRange').hidden = v !== 'custom';
-  if (v === 'today') { state.from = state.to = kstToday(); }
-  else if (v === 'custom') { state.from = $('from').value; state.to = $('to').value; if (!state.from && !state.to) return; }
-  else { state.from = state.to = ''; state.days = v; }
-  load();
-}
-$('period').onchange = applyPeriod;
-$('from').onchange = applyPeriod;
-$('to').onchange = applyPeriod;
-$('dayUnit').onchange = (e) => { dayUnit = e.target.value; if (data) renderDays(); };
-$('version').onchange = (e) => { state.version = e.target.value; load(); };
-$('tachyrion').onchange = (e) => { state.tachyrion = e.target.value; load(); };
-load();
 </script>
 </body>
 </html>`;
