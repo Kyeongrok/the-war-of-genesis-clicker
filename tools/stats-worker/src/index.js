@@ -197,7 +197,7 @@ async function setBugStatus(id, request, url, env) {
 }
 
 // 용의기사2 탭의 집계(관리자만) — fd2-remake D1 의 버그 리포트를 상태 · 버전 · 기기 · 화면(장)별로, 플레이 통계(plays)를 장 · 날짜 · 버전 · 기기별로 센다.
-// 줄이 적어 지금은 캐시 없이 바로 센다 — 늘어나면 cached() 로 감싼다(D1 은 훑은 줄을 모두 읽은 줄로 센다).
+// 쿼리 11개가 bug_reports · plays 를 통째로 훑는다(D1 은 훑은 줄을 모두 읽은 줄로 센다) — 탭을 열 때마다 세지 않게 cached()(6시간)로 묵힌다.
 async function fd2Summary(env) {
   const db = env.FD2_DB;
   const group = (expr) => db.prepare(
@@ -225,8 +225,8 @@ async function fd2Summary(env) {
     db.prepare(`SELECT platform || CASE WHEN mobile_view = 1 AND platform <> 'android' THEN ' · 모바일 화면' ELSE '' END AS k, COUNT(DISTINCT install) AS installs,
                        COUNT(*) AS plays, SUM(seconds) AS seconds FROM plays GROUP BY k ORDER BY installs DESC`),
   ]);
-  return json({ total: total.results[0], status: status.results, version: version.results, platform: platform.results, where: where.results, days: days.results,
-    plays: { total: pTotal.results[0], chapters: pChapter.results, days: pDays.results, versions: pVersion.results, platforms: pPlatform.results } });
+  return { total: total.results[0], status: status.results, version: version.results, platform: platform.results, where: where.results, days: days.results,
+    plays: { total: pTotal.results[0], chapters: pChapter.results, days: pDays.results, versions: pVersion.results, platforms: pPlatform.results } };
 }
 
 // 맨 위 오버뷰(관리자만) — 게임마다 플레이 시간(24시간 · 7일 · 30일 · 전체)과 버그 리포트 수(전체 · 새로 온 것).
@@ -256,7 +256,7 @@ export default {
       if (request.method === 'POST' && pathname === '/v1/bug') return await postBug(request, env, url);
       if (request.method === 'GET' && pathname === '/v1/fd2/summary') {
         if (!isAdmin(request, env)) return json({ error: 'unauthorized' }, 401);
-        return await fd2Summary(env);
+        return jsonText(await cached(env, 'fd2-summary', () => fd2Summary(env)));
       }
       if (request.method === 'GET' && pathname === '/v1/overview') {
         if (!isAdmin(request, env)) return json({ error: 'unauthorized' }, 401);
