@@ -41,3 +41,5 @@ CREATE INDEX IF NOT EXISTS bug_reports_install ON bug_reports (install, id);
 
 CREATE INDEX IF NOT EXISTS bug_reports_install ON bug_reports (install, created_at);
 CREATE INDEX IF NOT EXISTS bug_reports_status ON bug_reports (status, id);
+-- 받을 때 보내기 횟수 제한(지난 한 시간)이 표를 다 훑지 않게(migrations/0007_bug_created_at.sql).
+CREATE INDEX IF NOT EXISTS bug_reports_created ON bug_reports (created_at, install);
