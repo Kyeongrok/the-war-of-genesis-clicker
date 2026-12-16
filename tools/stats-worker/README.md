@@ -1,6 +1,6 @@
 # 전투 통계 받는 곳 (Cloudflare Worker + D1)
 
-게임이 전투가 끝날 때 보내는 어빌리티 셈(인물마다 어느 어빌리티를 몇 번 썼고 피해를 얼마 넣었나)을 받아 D1 의 `skill_stats` 에 쌓는다.
+게임이 전투가 끝날 때 보내는 어빌리티 셈(인물마다 어느 어빌리티를 몇 번 썼고 피해를 얼마 넣었나)을 받아 D1 의 `skill_reports` 에 판 하나 한 줄(JSON)로 쌓는다.
 보내는 쪽은 `duel-dx/System/BattleStats.cs`.
 
 ## 처음 한 번 올리기
@@ -25,7 +25,7 @@ npx wrangler deploy                          # https://war-of-genesis-stats.<계
 - 마음대로 묻기:
 
 ```
-npx wrangler d1 execute war-of-genesis-stats --remote --command "SELECT ability, SUM(uses) u, SUM(damage) d FROM skill_stats GROUP BY ability ORDER BY d DESC LIMIT 20"
+npx wrangler d1 execute war-of-genesis-stats --remote --command "SELECT ability, SUM(uses) u, SUM(damage) d FROM skill_rows GROUP BY ability ORDER BY d DESC LIMIT 20"
 ```
 
 판 요약(`battles` 표 — 전투 번호 · 승패 · 턴 · 시간 · 화면 설정 · 기기 · 켠 모드 …)은 2026-12-15 에 뺐다. 전송량과 D1 용량을 줄이려고, 잘 안 보던 것이라서다
@@ -34,7 +34,9 @@ npx wrangler d1 execute war-of-genesis-stats --remote --command "SELECT ability,
 
 ## 적히는 것
 
-`skill_stats`(판 하나의 인물 × 어빌리티마다 한 줄: 판 번호(report, 무작위) · 인물 · 어빌리티 · work · 레벨 · 사용 · 명중 · 피해 · 처치 · 회복)만.
+`skill_reports`(판 하나에 한 줄: 판 번호(report, 무작위) + `skills` = 인물 × 어빌리티마다 `[인물, 어빌리티, work, 레벨, 사용, 명중, 피해, 처치, 회복]` 의 JSON 배열)만.
+물을 때는 `skill_rows` 뷰가 예전 `skill_stats` 꼴(한 줄에 인물 × 어빌리티 하나)로 풀어 준다.
+2026-12-17 전에는 `skill_stats` 에 인물 × 어빌리티마다 한 줄씩 넣었다 — 줄마다 판 번호를 되풀이해 D1 용량 대부분을 먹어서 묶었다(`migrations/0008_skill_reports.sql`).
 이름 · 계정 · IP · 세이브 내용은 적지 않는다.
 
 ## 버그 리포트

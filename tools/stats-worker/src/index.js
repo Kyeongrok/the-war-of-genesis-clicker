@@ -1,6 +1,6 @@
 // 전투 통계를 받는 Cloudflare Worker — 게임(duel-dx/System/BattleStats.cs)이 전투가 끝날 때 요약 한 덩이를 보낸다.
 //
-//   POST /v1/battle   전투 한 판의 어빌리티 셈(skills)을 D1 의 skill_stats 에 넣는다. 같은 report 번호는 한 번만 들어간다(다시 보내도 안 겹친다).
+//   POST /v1/battle   전투 한 판의 어빌리티 셈(skills)을 D1 의 skill_reports 에 판 하나 한 줄(JSON)로 넣는다. 같은 report 번호는 한 번만 들어간다(다시 보내도 안 겹친다).
 //   GET  /v1/top      어빌리티별 합계(쓴 횟수 · 피해 · 처치) — 모은 것 전체의 집계만 낸다.
 //   GET  /dashboard   대시보드 페이지(dashboard.js) — /v1/dashboard 에서 어빌리티 · 인물 집계를 받아 그린다. 지금은 누구나 볼 수 있다.
 //   POST /v1/bug      버그 리포트 한 건(게임의 「버그 리포트」 창, duel-dx/System/BugReport.cs) — {id} 를 돌려준다. 설치마다 한 시간에 10 건까지.
@@ -34,22 +34,19 @@ async function postBattle(request, env) {
   if (!b || b.v !== 1 || !isId(b.report) || !Array.isArray(b.skills) || b.skills.length > MAX_SKILLS)
     return json({ error: 'bad report' }, 400);
   // 판 요약(battles 표 — 승패 · 턴 · 환경 · 켠 모드)은 받지 않는다(2026-12-15, 전송량을 줄이려고). 옛 판 게임이 실어 보내는 그 칸들은 버린다.
-  // 같은 report 를 다시 보내면(답을 못 받은 재전송) 한 번만 넣는다 — skill_stats_report 색인으로 본다.
-  if (await env.DB.prepare('SELECT 1 FROM skill_stats WHERE report = ? LIMIT 1').bind(b.report).first())
-    return json({ ok: true, duplicate: true });
-
-  const row = env.DB.prepare(
-    `INSERT INTO skill_stats (report, chr, ability, work, level, uses, hits, damage, kills, heal) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-  const rows = b.skills
+  // 판 하나를 skill_reports 의 한 줄(JSON 배열)로 넣는다 — 같은 report 를 다시 보내면(답을 못 받은 재전송) 기본 키가 막는다.
+  const skills = b.skills
     .filter((s) => s && typeof s === 'object')
-    .map((s) => row.bind(b.report, int(s.chr, 99999), int(s.ability, 99999), int(s.work, 99999), int(s.level, 99),
-                         int(s.uses, 100000), int(s.hits, 100000), int(s.damage), int(s.kills, 100000), int(s.heal)));
-  if (rows.length) await env.DB.batch(rows);
-  return json({ ok: true });
+    .map((s) => [int(s.chr, 99999), int(s.ability, 99999), int(s.work, 99999), int(s.level, 99),
+                 int(s.uses, 100000), int(s.hits, 100000), int(s.damage), int(s.kills, 100000), int(s.heal)]);
+  if (!skills.length) return json({ ok: true });
+  const r = await env.DB.prepare('INSERT OR IGNORE INTO skill_reports (report, skills) VALUES (?, ?)')
+    .bind(b.report, JSON.stringify(skills)).run();
+  return r.meta.changes ? json({ ok: true }) : json({ ok: true, duplicate: true });
 }
 
 // 집계 결과를 잠깐 들고 있는다 — D1 은 훑은 줄을 모두 「읽은 줄」로 센다(하루 무료 500만 줄).
-// 대시보드는 skill_stats 를 한 번 묶어 읽고, CACHE_MS 동안 cache 표의 한 줄로 돌려준다.
+// 대시보드는 skill_reports 를(skill_rows 뷰로 풀어) 한 번 묶어 읽고, CACHE_MS 동안 cache 표의 한 줄로 돌려준다.
 // workers.dev 에서는 Cache API 가 안 들으니 D1 의 작은 표에 둔다. 같은 isolate 안에서는 메모리에서 바로 준다.
 // 통계는 몇 시간 늦어도 괜찮다 — 15분이던 때 하루 읽기 한도(500만 줄)를 넘었다(2026-10-31).
 const CACHE_MS = 6 * 60 * 60 * 1000;
@@ -77,8 +74,8 @@ async function getTop(env) {
   const { results } = await env.DB.prepare(
     `SELECT ability, work, SUM(uses) AS uses, SUM(hits) AS hits, SUM(damage) AS damage, SUM(kills) AS kills, SUM(heal) AS heal,
             COUNT(DISTINCT report) AS battles
-     FROM skill_stats GROUP BY ability, work ORDER BY uses DESC LIMIT 200`).all();
-  const total = await env.DB.prepare(`SELECT COUNT(DISTINCT report) AS battles FROM skill_stats`).first();
+     FROM skill_rows GROUP BY ability, work ORDER BY uses DESC LIMIT 200`).all();
+  const total = await env.DB.prepare(`SELECT COUNT(*) AS battles FROM skill_reports`).first();
   return { total, skills: results };
 }
 
@@ -87,9 +84,9 @@ async function getTop(env) {
 async function getDashboard(env) {
   const stat = `SUM(uses) AS uses, SUM(hits) AS hits, SUM(damage) AS damage, SUM(kills) AS kills, SUM(heal) AS heal, COUNT(DISTINCT report) AS battles`;
   const [abilities, chars, total] = await env.DB.batch([
-    env.DB.prepare(`SELECT (chr >= 20000) AS p1, ability, work, ${stat} FROM skill_stats GROUP BY p1, ability, work`),
-    env.DB.prepare(`SELECT chr, ability, work, ${stat} FROM skill_stats GROUP BY chr, ability, work`),
-    env.DB.prepare(`SELECT COUNT(DISTINCT report) AS battles FROM skill_stats`),
+    env.DB.prepare(`SELECT (chr >= 20000) AS p1, ability, work, ${stat} FROM skill_rows GROUP BY p1, ability, work`),
+    env.DB.prepare(`SELECT chr, ability, work, ${stat} FROM skill_rows GROUP BY chr, ability, work`),
+    env.DB.prepare(`SELECT COUNT(*) AS battles FROM skill_reports`),
   ]);
   return { total: total.results[0], abilities: abilities.results, chars: chars.results };
 }
@@ -98,7 +95,7 @@ async function getDashboard(env) {
 const NAMES = JSON.stringify({ abilities: ABILITIES, characters: CHARACTERS });
 
 async function dashboard(env) {
-  const body = await cached(env, 'dashboard7', () => getDashboard(env));
+  const body = await cached(env, 'dashboard8', () => getDashboard(env));
   return jsonText(body.slice(0, -1) + ',"names":' + NAMES + '}');
 }
 

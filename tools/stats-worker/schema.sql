@@ -1,21 +1,19 @@
 -- 전투 통계 D1 표 — wrangler d1 execute war-of-genesis-stats --remote --file=schema.sql
 -- 판 요약(battles 표)은 2026-12-15 에 뺐다(전송량 · 용량을 줄이려고, migrations/0006_drop_battles.sql). 게임은 어빌리티 셈만 보낸다.
 
-CREATE TABLE IF NOT EXISTS skill_stats (
-  report  TEXT NOT NULL,          -- 게임이 판마다 만든 번호(다시 보내도 한 번만 들어가게)
-  chr     INTEGER NOT NULL,       -- 쓴 인물(Chr 번호)
-  ability INTEGER NOT NULL,       -- 어빌리티 번호(일반 공격은 0)
-  work    INTEGER NOT NULL,       -- work 번호
-  level   INTEGER NOT NULL,
-  uses    INTEGER NOT NULL,
-  hits    INTEGER NOT NULL,
-  damage  INTEGER NOT NULL,
-  kills   INTEGER NOT NULL,
-  heal    INTEGER NOT NULL
-);
+-- 어빌리티 셈 — 판 하나에 한 줄(2026-12-17 부터, migrations/0008_skill_reports.sql). 그 전엔 skill_stats(인물 × 어빌리티마다 한 줄)였다.
+-- skills = [[chr, ability, work, level, uses, hits, damage, kills, heal], …] — 인물(Chr 번호) · 어빌리티(일반 공격 0) · work 번호 · 레벨 · 사용 · 명중 · 피해 · 처치 · 회복.
+CREATE TABLE IF NOT EXISTS skill_reports (
+  report TEXT PRIMARY KEY,        -- 게임이 판마다 만든 번호(다시 보내도 한 번만 들어가게)
+  skills TEXT NOT NULL
+) WITHOUT ROWID;
 
-CREATE INDEX IF NOT EXISTS skill_stats_report ON skill_stats (report);
-CREATE INDEX IF NOT EXISTS skill_stats_ability ON skill_stats (ability, work);
+-- 집계 · 마음대로 묻기용 — 예전 skill_stats 꼴(report, chr, ability, work, level, uses, hits, damage, kills, heal)로 풀어 보인다.
+CREATE VIEW IF NOT EXISTS skill_rows AS
+  SELECT r.report,
+         j.value ->> 0 AS chr,  j.value ->> 1 AS ability, j.value ->> 2 AS work, j.value ->> 3 AS level,
+         j.value ->> 4 AS uses, j.value ->> 5 AS hits,    j.value ->> 6 AS damage, j.value ->> 7 AS kills, j.value ->> 8 AS heal
+  FROM skill_reports r, json_each(r.skills) j;
 
 -- 집계 결과를 잠깐 들고 있는 표(src/index.js 의 cached) — 없으면 worker 가 처음 쓸 때 만든다.
 CREATE TABLE IF NOT EXISTS cache (
