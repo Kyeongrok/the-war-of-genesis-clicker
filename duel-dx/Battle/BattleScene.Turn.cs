@@ -1570,7 +1570,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
                           && Work(ad.BasicWorkId) is { } basic ? basic : w;
             if (!effectsDone && part1Basic == 0)
             {
-                if (!FinisherStageSkill.Handles(w.Id)) host.ScheduleAbilitySounds(w);   // 전용 루틴이 제때 낸다
+                if (!FinisherStageSkill.Handles(w.Id) && !host.LegionStageAb.OwnsEffects(w, a)) host.ScheduleAbilitySounds(w);   // 전용 루틴이 제때 낸다
                 _fxTargets = targetIndex >= 0 ? [targetIndex] : null;
                 _fxStagger = 0;
                 _fxHitAt.Clear();

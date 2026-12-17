@@ -525,7 +525,7 @@ internal sealed unsafe partial class BattleScene
             double ticks = (script?.Effects ?? []).Select(e => e.Delay + (e.Life > 0 ? e.Life : host.EffectTicks(e.Obs, e.Motion))).DefaultIfEmpty(0).Max();
             host.DuckMusicForWork(ticks / TicksPerSecond);
         }
-        if (ownStrike || script is not { } m) return;
+        if (ownStrike || script is not { } m || host.LegionStageAb.OwnsEffects(w, user)) return;   // 템페스트 — 꼭짓점 · 전류 · 낙뢰를 LegionStageSkill 이 띄운다
         // 손으로 적어 둔 소리표가 있는 어빌리티는 그것이 소리를 낸다 — 여기서 또 내면 겹친다.
         bool ownSounds = !host._abilitySounds.ContainsKey(w.AbilityId);
         var (userX, userY) = host.Btl.UnitFoot(user);
@@ -847,5 +847,5 @@ internal sealed unsafe partial class BattleScene
     /// 핸들러가 음악을 40 % 로 줄였다가 되돌리는 work — 1467(헬 카이트 계열)·1521~1524·1528·1588~1590
     /// (<c>0x100c7710(40, 20)</c> 호출 22곳을 핸들러에 맞춘 것, 감사4 B4).
     /// </summary>
-    internal static readonly HashSet<int> DuckWorks = [1467, 1521, 1522, 1523, 1524, 1528, 1588, 1589, 1590];
+    internal static readonly HashSet<int> DuckWorks = [1467, 1521, 1522, 1523, 1524, 1528, 1589, 1590];   // 1588 폭풍검은 FinisherStageSkill 이 영상 동안만 줄인다
 }

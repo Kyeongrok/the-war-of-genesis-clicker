@@ -534,6 +534,16 @@ internal sealed unsafe partial class BattleScene
                 host._fb[i] = 0xFF000000 | ((c >> 16 & 0xFF) * k + add) / 31 << 16 | ((c >> 8 & 0xFF) * k + add) / 31 << 8 | ((c & 0xFF) * k + add) / 31;
             }
         }
+        if (_tintFlash.At >= 0 && host._lastTime - _tintFlash.At <= _tintFlash.Ticks / TicksPerSecond && _tintFlash.Mode == 11)
+        {
+            // 방식 11(색표 0x1000c8c0 → 0x10197818) — 채널마다 max(픽셀, 세기): 어두운 곳이 세기만큼 들려 허옇게 번쩍인다(폭풍검 0x100b8ad5).
+            uint floor = (uint)(Math.Clamp(_tintFlash.Level, 0, 31) * 255 / 31);
+            for (int i = 0; i < host._fb.Length; i++)
+            {
+                uint c = host._fb[i];
+                host._fb[i] = 0xFF000000 | Math.Max(c >> 16 & 0xFF, floor) << 16 | Math.Max(c >> 8 & 0xFF, floor) << 8 | Math.Max(c & 0xFF, floor);
+            }
+        }
         if (_critFlashAt < 0 || host._lastTime - _critFlashAt > 1.0 / TicksPerSecond) return;
         if (host._scene.IsPart1)
         {

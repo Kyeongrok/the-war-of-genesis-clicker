@@ -96,22 +96,10 @@ internal sealed unsafe class LegionStageSkill(GameWindow host)
                 }
                 break;
             }
-            case 1659:                              // 템페스트(0x100bce20) — 부하 둘이 40틱 뛰어 대장 앞 삼각 꼭짓점에 120틱, 40틱 돌아옴
-            {
-                var (fx, fy) = leader.Facing switch { Facing.Up => (0, -1), Facing.Down => (0, 1), Facing.Left => (-1, 0), _ => (1, 0) };
-                for (int i = 0; i < Math.Min(2, followers.Count); i++)
-                {
-                    int side = i == 0 ? -1 : 1, across = 40 * reach - 40, ahead = 40 * reach + 40;
-                    (double X, double Y) p = (lx + fx * ahead + fy * side * across, ly + (fy * ahead + fx * side * across) * LegionYScale);
-                    var f = followers[i];
-                    Hide(f, 0);
-                    Ghost(f, Run, Toward(Foot(f), p), 0, Foot(f), p, 40, 40, arc: true);
-                    Ghost(f, Cast, leader.Facing, 40, p, p, 1, 120);
-                    Ghost(f, Run, Toward(p, Foot(f)), 160, p, Foot(f), 40, 40, arc: true);
-                    Show(f, 200);
-                }
+            case TempestWork:                       // 템페스트(0x100bce20, 버그 리포트 #161) — 볼트 분석-스킬 「필살기 핸들러 — … 템페스트」
+                if (followers.Count < 2) return 0;   // 원본은 부하 둘을 꼭 쓴다(0x100bd10e) — 모자라면 표 이펙트로만
+                Tempest(leader, followers, w, col, row, reach, t0, Hide, Show);
                 break;
-            }
             case 1660:                              // 회색의 잔영(0x100bde70) — 넷이 흐려져 사라졌다가 +35틱 대상 둘레 ±80px 에 나타나 +49틱에 친다
             {
                 (int X, int Y)[] around = [(80, 0), (-80, 0), (0, 80), (0, -80)];
@@ -237,7 +225,97 @@ internal sealed unsafe class LegionStageSkill(GameWindow host)
         }
         double last = _legionFades.Count > fadesBefore ? _legionFades.Skip(fadesBefore).Max(f => f.At) : t0;
         _legionStageEnd = Math.Max(_legionStageEnd, last);
+        // 템페스트는 부하 0 이 서 있기를 마친 알림(가기 40 + 서기 120 + 사슬 1)에 친다(0x100bdd82).
+        if (w.Id == TempestWork) return 161 / TicksPerSecond;
         return Math.Max(0, last - t0 - 50 / TicksPerSecond);
+    }
+
+    internal const int TempestWork = 1659;
+
+    /// <summary>
+    /// 이 군단기의 이펙트 · 소리를 전용 연출이 다 내나 — 그러면 뽑은 표(AbilityScripts.g.cs)의 이펙트를 겨눈 칸에 또 띄우지 않는다.
+    /// 지금은 템페스트(부하가 둘 이상일 때)만.
+    /// </summary>
+    internal bool OwnsEffects(WorkData w, UnitState leader) =>
+        w.Id == TempestWork && host.Btl.FollowersOf(Array.IndexOf(host._units, leader)).Count(f => f.OnField && f.Hp > 0) >= 2;
+
+    /// <summary>
+    /// 템페스트(<c>0x100bce20</c>) — 부하 둘이 대장 앞 꼭짓점으로 곧게 40틱 뛰어(잔상 다섯) 120틱 서고 40틱 돌아온다. 꼭짓점 둘과 대장에 276:0 → 276:6(120) → 276:2,
+    /// t50~t170 에 대장 ↔ 부하0 ↔ 부하1 ↔ 대장 번개 줄 셋(흔들림 11 · 마디 30). t41 부터 효과 범위의 무작위 칸 25곳에 4틱 간격 낙뢰(204 · 수명 10).
+    /// 1483:7(t0) · 1483:8(t50 · 90 · 130) · 1483:9(t41 · 81 · 121) · 1483:10(t161, 이때 범위 안 적이 한 번 맞는다). 모션은 부하 제 Obs 의 서기 · 걷기(0~5) 방향표 그대로.
+    /// </summary>
+    /// <remarks>낙뢰 자리는 원본이 칸 귀퉁이(칸 × 40)로 읽혔으나(가설) 칸 가운데에 둔다. 서 있는 모습 뒤집기가 늘 부하 0 에만 걸리는 원본 버그(0x100bd2cc)는 그대로 옮겼다.</remarks>
+    private void Tempest(UnitState leader, List<UnitState> followers, WorkData w, int col, int row, int reach, double t0,
+                         Action<UnitState, int> hide, Action<UnitState, int> show)
+    {
+        double At(int tick) => t0 + tick / TicksPerSecond;
+        var (lx, ly) = host.Btl.UnitFoot(leader);
+        int dir = leader.Facing switch { Facing.Up => 0, Facing.Left => 1, Facing.Down => 2, _ => 3 };
+        var (fx, fy) = leader.Facing switch { Facing.Up => (0, -1), Facing.Down => (0, 1), Facing.Left => (-1, 0), _ => (1, 0) };
+        // 방향별 (가는 · 서 있는 · 돌아오는) 모션(0x100bd18d~): 0 = 3/2/5, 1 = 5/0/3, 2 · 3 = 4/1/4.
+        var (goMotion, standMotion, backMotion) = dir switch { 0 => (3, 2, 5), 1 => (5, 0, 3), _ => (4, 1, 4) };
+        int ahead = 40 * reach + 40, across = 40 * reach - 40;
+        var vertex = new (double X, double Y)[2];
+        host.Btl.CenterOnUnit(leader);
+        var fxs = host.HeavenEarthAb;
+        void Fx(int obs, int motion, int tick, double x, double y, double? life = null) => fxs.AddTimedFx(obs, motion, At(tick), (x, y), life, false);
+        void Sound(int obs, int motion, int tick) => host.AcrostAb.FxSound(obs, motion, At(tick));
+        void Aura(double x, double y)
+        {
+            int first = Math.Max(1, host.UiFor(276)?.MotionLength(0) ?? 13);
+            Fx(276, 0, 40, x, y);
+            Fx(276, 6, 40 + first, x, y, 120);
+            Fx(276, 2, 40 + first + 120, x, y);
+        }
+        for (int k = 0; k < 2; k++)
+        {
+            int side = k == 0 ? -1 : 1;
+            vertex[k] = (lx + fx * ahead + fy * side * across, ly + (fy * ahead + fx * side * across) * LegionYScale);
+            var f = followers[k];
+            var (sx, sy) = host.Btl.UnitFoot(f);
+            hide(f, 0);
+            var v = vertex[k];
+            _legionGhosts.Add(new LegionGhost(f, goMotion, dir == 3, At(0), sx, sy, v.X, v.Y, 40, false, 40, 1, 1));
+            foreach (var (blend, late) in new[] { (4, 2), (4, 3), (3, 4), (2, 5), (1, 6) })    // 잔상 다섯(0x100c3040 — 섞기 · 늦음)
+                _legionGhosts.Add(new LegionGhost(f, goMotion, dir == 3, At(late), sx, sy, v.X, v.Y, 40, false, 40, blend * 0.15, blend * 0.15));
+            _legionGhosts.Add(new LegionGhost(f, standMotion, dir == 1 && k == 0, At(40), v.X, v.Y, v.X, v.Y, 1, false, 120, 1, 1));
+            _legionGhosts.Add(new LegionGhost(f, backMotion, dir == 1, At(160), v.X, v.Y, sx, sy, 40, false, 40, 1, 1));
+            show(f, 201);
+            Aura(v.X, v.Y);
+        }
+        Aura(lx, ly);
+
+        // 삼각 전류 — t50~t170, 대장 ↔ 부하0 ↔ 부하1 ↔ 대장.
+        double boltFrom = At(50), boltTo = At(170);
+        (double X, double Y)[] corners = [(lx, ly), vertex[0], vertex[1]];
+        host.StagingAb._stageDraws.Add(() =>
+        {
+            if (host._lastTime >= boltTo) return false;
+            if (host._lastTime < boltFrom) return true;
+            for (int i = 0; i < 3; i++)
+            {
+                var (a, b) = (corners[i], corners[(i + 1) % 3]);
+                host.FinisherStageAb.DrawBolt(a.X, a.Y, b.X, b.Y, 11, 30);
+            }
+            return true;
+        });
+
+        Fx(1483, 7, 0, lx, ly);
+        Sound(1483, 7, 0);
+        foreach (int tick in new[] { 50, 90, 130 }) { Fx(1483, 8, tick, lx, ly); Sound(1483, 8, tick); }
+        foreach (int tick in new[] { 41, 81, 121 }) { Fx(1483, 9, tick, lx, ly); Sound(1483, 9, tick); }
+        Fx(1483, 10, 161, lx, ly);
+        Sound(1483, 10, 161);
+
+        // t41 — 효과 범위 칸 목록에서 무작위 25곳(겹칠 수 있다), 칸 k 마다 지연 4k · 수명 10: 204:1 · 204:5(발치) · 204:6(z+425) · 204:7(z+850).
+        var cells = host.Btl.EffectCells(w, leader, col, row).ToList();
+        for (int k = 0; k < 25 && cells.Count > 0; k++)
+        {
+            var (c, r) = cells[host.Btl._fxRandom.Next(cells.Count)];
+            double x = c * TileW + TileW / 2, y = host.CellCenterY(c, r);
+            int start = 41 + 4 * k;
+            foreach (var (motion, z) in new[] { (1, 0), (5, 0), (6, 425), (7, 850) }) Fx(204, motion, start, x, y - z * 0.6, 10);
+        }
     }
 
     /// <summary>숨김·보임 시각표 — 갱신 틀마다(그리기와 따로 돌아야 화면 밖에서도 멈추지 않는다).</summary>

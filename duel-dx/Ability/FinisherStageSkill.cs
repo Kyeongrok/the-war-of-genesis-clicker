@@ -22,12 +22,19 @@ using static DuelDx.GameWindow;
 /// 화면 왼쪽 위에서 화면 가운데로 날아들어(앞장선 용은 321:3 으로) 그 자리에 111:0 · 199:0 · 170:0(50틱) → 170:1. 321:3 이 끝나면 시전자 둘레 ±280 × ±200(월드)에
 /// 폭발 180 · 181 · 181 열 개씩(지연 10~34틱, 0 모션 1~4번 → 1 모션) — 50틱 뒤 대상 모두가 맞는다. 낱알 떼 251 · 불씨 뿌리개 292 · 109:6 · 몸 복제는 옮기지 않았다.</para>
 /// 몸 복제의 그리기 칸 17(더하기)은 보통 그리기로 갈음했다.
+/// <para>밍밍 스페셜(work 1587, <c>0x100b2fc0</c>, 버그 리포트 #161): 모션 48 한 번 → 49 되풀이. 대상 i 마다 시전자 제 Obs 의 모션 92+rand%10(밍밍 그림)을
+/// 대상 발치에 지연 25·i 로 띄우고, 그 그림의 나이 9 에 그 대상이 맞는다(<c>0x100b312a</c>). 마지막 그림이 끝나면 모션 50.</para>
+/// <para>폭풍검(work 1588, <c>0x100b8500</c>, 버그 리포트 #161): 모션 17 → 시전자 숨김 · 1437:0. 분신 98 이 z+80 까지 감속하며 떠올라 90틱, 그 위 215:0 → 215:1,
+/// 화면 위 두 점((80,0) · (560,0))에서 분신 위 z+196 으로 번개 줄 둘(90틱). 85틱 동안 틱마다 1/8 로 화면 번쩍임(방식 11 · 세기 16). 분신 2 가 z+800 으로 솟으면 영상 0047(음악 40 %).
+/// 영상 뒤 대상마다 D = 30~279틱에 x∓3 번개 기둥(204 — 발치 · z+425 · z+850), 204:2 가 끝나면 220:0 과 함께 맞는다. 대상이 30 보다 적으면 남는 수만큼 시전자 둘레 빈 번개.
+/// 330틱 뒤 시전 자세(모션 20)가 z+900 에서 떨어져 내리고 다시 보인다. 원본은 빈 번개도 그 칸의 적을 치지만(<c>0x100b9675</c>) 여기서는 대상만 한 번씩 친다.</para>
 /// </remarks>
 internal sealed class FinisherStageSkill(GameWindow host)
 {
     internal const int BigBangWork = 1593, InfernoWork = 1581, MushinWork = 1530, CometWork = 1528, HellKiteWork = 1467;
+    internal const int MingmingWork = 1587, StormSwordWork = 1588;
 
-    internal static bool Handles(int work) => work is BigBangWork or InfernoWork or MushinWork or CometWork or HellKiteWork;
+    internal static bool Handles(int work) => work is BigBangWork or InfernoWork or MushinWork or CometWork or HellKiteWork or MingmingWork or StormSwordWork;
 
     /// <summary>핸들러 안에서 같은 대상을 여러 번 치는가.</summary>
     internal static bool HitsRepeatedly(int work) => work == MushinWork;
@@ -40,6 +47,8 @@ internal sealed class FinisherStageSkill(GameWindow host)
         InfernoWork => Inferno(user, targets, hit),
         MushinWork => Mushin(user, hit),
         HellKiteWork => HellKite(w, user, targets, hit),
+        MingmingWork => Mingming(user, targets, hit),
+        StormSwordWork => StormSword(w, user, targets, hit),
         _ => Comet(w, user, targets, hit),
     };
 
@@ -422,5 +431,201 @@ internal sealed class FinisherStageSkill(GameWindow host)
         foreach (bool _ in Wait(t7 + Tick(50))) yield return true;
         Log($"hit {targets.Count}");
         foreach (int t in targets) hit(t);
+    }
+
+    private void Trace(string text)
+    {
+        if (BattleScene.Trace)
+            System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dueldx_trace.log"), $"{host._lastTime:F2} {text}" + Environment.NewLine);
+    }
+
+    /// <summary>시전자 제 그림(Obs)의 모션 한 컷을 발치 (x, y) 에 찍는다 — 분신 · 밍밍 그림처럼 몸 Obs 를 이펙트로 쓰는 것.</summary>
+    private bool DrawOwn(UnitSprite? sprite, int motion, int tick, double x, double y, bool loop)
+    {
+        if (sprite == null) return false;
+        int len = Math.Max(1, sprite.MotionTicks(motion));
+        if (sprite.FrameOfMotion(motion, loop ? tick % len : Math.Min(tick, len - 1), false) is not { } f) return false;
+        host.BlitMasked(f.Px, f.W, f.H, (int)x + f.X, (int)y + f.Y);
+        return true;
+    }
+
+    private void OwnSounds(UnitSprite? sprite, int motion, double at)
+    {
+        foreach (var (tick, sound) in sprite?.RawClip(motion)?.Sounds ?? []) host._pendingSounds.Add((at + Tick(tick), sound));
+    }
+
+    /// <summary>
+    /// 번개 줄(끈 개체 <c>0x100ca260</c>) — 두 점 사이를 <paramref name="points"/> 마디 지그재그로 잇고 그릴 때마다 새로 흔든다(<c>0x100c91f0</c>).
+    /// 마디마다 rand % 흔들림 을 위아래 번갈아 비킨다. 가운데 옅은 하늘색 줄에 짙은 남색 번짐 두 겹(원본 여섯 겹 세 색 — 굵기는 가설).
+    /// </summary>
+    internal void DrawBolt(double x0, double y0, double x1, double y1, int jitter, int points)
+    {
+        var random = host.Btl._fxRandom;
+        double dx = x1 - x0, dy = y1 - y0, len = Math.Sqrt(dx * dx + dy * dy);
+        if (len < 1) return;
+        double nx = -dy / len, ny = dx / len;
+        var pts = new (double X, double Y)[points + 1];
+        for (int i = 0; i <= points; i++)
+        {
+            double f = (double)i / points, off = i == 0 || i == points ? 0 : (random.Next(Math.Max(1, jitter)) - jitter / 2.0) * (i % 2 == 0 ? 1 : -1);
+            pts[i] = (x0 + dx * f + nx * off, y0 + dy * f + ny * off);
+        }
+        foreach (var (spread, colour) in new[] { (2, 0x6028308Cu), (1, 0xA05060D0u), (0, 0xFFB5BEFFu) })
+            for (int i = 0; i < points; i++)
+            {
+                var (ax, ay) = pts[i];
+                var (bx, by) = pts[i + 1];
+                int steps = (int)Math.Max(1, Math.Max(Math.Abs(bx - ax), Math.Abs(by - ay)));
+                for (int s = 0; s <= steps; s++)
+                {
+                    double px = ax + (bx - ax) * s / steps, py = ay + (by - ay) * s / steps;
+                    host.FillRect((int)px - spread, (int)py - spread, 2 * spread + 1, 2 * spread + 1, colour);
+                }
+            }
+    }
+
+    /// <summary>밍밍 스페셜(<c>0x100b2fc0</c>) — 대상마다 25틱 간격으로 밍밍 그림이 뜨고, 그 그림의 나이 9 에 그 대상이 맞는다.</summary>
+    private IEnumerable<bool> Mingming(UnitState user, List<int> targets, Action<int> hit)
+    {
+        var he = host.HeavenEarthAb;
+        var random = host.Btl._fxRandom;
+        host._sprites.TryGetValue(user.ChrCode, out var sprite);
+        foreach (bool _ in Wait(host._lastTime + he.PlayRawMotion(user, 48, loop: false))) yield return true;
+
+        double t1 = host._lastTime;
+        he.PlayRawMotion(user, 49, loop: true, holdSeconds: 60);
+        var shows = new List<(double Start, int Motion, int Len, int Target)>();
+        for (int i = 0; i < targets.Count; i++)
+        {
+            int motion = 92 + random.Next(10), len = Math.Max(1, sprite?.MotionTicks(motion) ?? 44);
+            double start = t1 + Tick(25 * i);
+            shows.Add((start, motion, len, targets[i]));
+            OwnSounds(sprite, motion, start);
+        }
+        double end = shows.Count > 0 ? shows.Max(s => s.Start + Tick(s.Len)) : t1;
+        bool drew = false;
+        host.StagingAb._stageDraws.Add(() =>
+        {
+            if (host._lastTime >= end) return false;
+            foreach (var s in shows)
+            {
+                int age = (int)((host._lastTime - s.Start) * TicksPerSecond);
+                if (age < 0 || age >= s.Len) continue;
+                var (x, y) = host.Btl.UnitFoot(host._units[s.Target]);
+                drew |= DrawOwn(sprite, s.Motion, age, x, y, loop: false);
+            }
+            return true;
+        });
+        foreach (var s in shows)
+        {
+            foreach (bool _ in Wait(s.Start + Tick(9))) yield return true;
+            hit(s.Target);
+        }
+        foreach (bool _ in Wait(end)) yield return true;
+        Trace($"mingming {shows.Count} shows, drew {drew}");
+        foreach (bool _ in Wait(host._lastTime + he.PlayRawMotion(user, 50, loop: false))) yield return true;
+        user.PlayAction(ObsMotionTable.ActionStand, 0);
+    }
+
+    /// <summary>폭풍검(<c>0x100b8500</c>) — 분신 · 번개 줄 · 번쩍임 → 영상 0047 → 대상마다 흩어진 번개 기둥 → 330틱 뒤 떨어져 내림.</summary>
+    private IEnumerable<bool> StormSword(WorkData w, UnitState user, List<int> targets, Action<int> hit)
+    {
+        var he = host.HeavenEarthAb;
+        var random = host.Btl._fxRandom;
+        host._sprites.TryGetValue(user.ChrCode, out var sprite);
+        var (ux, uy) = host.Btl.UnitFoot(user);
+
+        // 단계 0 — 모션 17(동작 5 앞모습) 한 번.
+        foreach (bool _ in Wait(host._lastTime + he.PlayRawMotion(user, 17, loop: false))) yield return true;
+
+        // 단계 1 — 시전자 숨김, 1437:0, 분신 1 이 z+80 까지 감속하며 떠오른다(빠르기 6 × 0.9, 최소 1), 수명 90.
+        double t1 = host._lastTime;
+        user.Fade = 0;
+        Sound(1437, 0, t1);
+        var rise1 = new List<double>();
+        for (double z = 0, speed = 6; rise1.Count < 90; speed = Math.Max(1, speed * 0.9)) rise1.Add(z = Math.Min(80, z + speed));
+        var rise2 = new List<double>();
+        for (double z = 70, speed = 40; z < 800; speed = Math.Min(200, speed * 1.15)) rise2.Add(z = Math.Min(800, z + speed));
+        double clone2At = t1 + Tick(90), movieAt = clone2At + Tick(rise2.Count);
+        int aura0 = Math.Max(1, host.UiFor(215)?.MotionLength(0) ?? 13);
+        double[] corners = [80, 560];
+        host.StagingAb._stageDraws.Add(() =>
+        {
+            int t = (int)((host._lastTime - t1) * TicksPerSecond);
+            if (t >= 90 + rise2.Count) return false;
+            double z = t < 90 ? rise1[Math.Max(0, t)] : rise2[t - 90];
+            double cy = uy - z * LiftY;
+            DrawOwn(sprite, 98, t, ux, cy, loop: true);
+            int aura = t < 90 ? t : t - 90;
+            if (t < 90 && aura < aura0) host.DrawUi(215, 0, aura, ux, (int)(cy - 100 * LiftY), UiBlend.Add, loop: false);
+            else host.DrawUi(215, 1, aura, ux, (int)(cy - 100 * LiftY), UiBlend.Add, loop: true);
+            if (t < 90)
+            {
+                // 번개 줄 둘 — 화면 왼쪽 위 · 오른쪽 위(원본 640 폭의 80 · 560)에서 분신 위 z+196 으로, 흔들림 12 · 마디 25.
+                double top = cy - 196 * LiftY;
+                foreach (double sx in corners) DrawBolt(host._camX + sx * host.ViewWidth / 640.0, host._camY, ux, top, 12, 25);
+            }
+            return true;
+        });
+        // 단계 2 — 85틱 동안 틱마다 1/8 로 한 틱 번쩍임(방식 11 · 세기 16 = 채널마다 max(c, 세기)).
+        for (int n = 1; n <= 85; n++)
+        {
+            foreach (bool _ in Wait(t1 + Tick(n))) yield return true;
+            if (random.Next(8) == 0) host.Btl.PlayTintFlash(11, 16, 1);
+        }
+        foreach (bool _ in Wait(movieAt)) yield return true;
+
+        // 단계 3 — 영상 0047, 도는 동안만 음악 40 %.
+        Trace("stormsword movie");
+        host.FadeMusic(40, 20);
+        host.Cut.Start(w);
+        while (host.Cut.Playing) yield return true;
+        host.FadeMusic(100, 20);
+
+        // 단계 4 — 대상마다 D = 30~279틱 뒤 번개 기둥(x−3: 204:1 · 5 · 6 · 7, x+3: 204:1 · 4 · 3 · 2), 204:2 가 끝나면 220:0 과 함께 맞는다.
+        double t4 = host._lastTime;
+        double Bolt(double x, double y, double start, double? life)
+        {
+            foreach (var (dx, motions) in new[] { (-3, new[] { 1, 5, 6, 7 }), (3, new[] { 1, 4, 3, 2 }) })
+                for (int k = 0; k < 4; k++)
+                {
+                    int z = k <= 1 ? 0 : k == 2 ? 425 : 850;
+                    Fx(204, motions[k], start, x + dx, y - z * LiftY, life);
+                }
+            double done = start + (life is { } l ? Tick(l) : he.OnceSeconds(204, 2));
+            Fx(220, 0, done, x, y);
+            Sound(1437, 1, start);
+            return done;
+        }
+        var strikes = new List<(double At, int Target)>();
+        foreach (int t in targets)
+        {
+            var (tx, ty) = host.Btl.UnitFoot(host._units[t]);
+            strikes.Add((Bolt(tx, ty, t4 + Tick(random.Next(250) + 30), null) + Tick(1), t));
+        }
+        for (int k = targets.Count; k < 30; k++)
+            Bolt(ux + random.Next(560) - 280, uy + (random.Next(400) - 200) * WorldY, t4 + Tick(random.Next(250) + 30), 6);
+        foreach (var (at, target) in strikes.OrderBy(s => s.At))
+        {
+            foreach (bool _ in Wait(at)) yield return true;
+            hit(target);
+        }
+
+        // 단계 5 — 330틱 뒤 시전 자세(모션 20)가 z+900 에서 떨어져 내린다(빠르기 50 × 0.95).
+        foreach (bool _ in Wait(t4 + Tick(331))) yield return true;
+        var fall = new List<double>();
+        for (double z = 900, speed = 50; z > 0; speed = Math.Max(1, speed * 0.95)) fall.Add(z = Math.Max(0, z - speed));
+        double t5 = host._lastTime;
+        host.StagingAb._stageDraws.Add(() =>
+        {
+            int t = (int)((host._lastTime - t5) * TicksPerSecond);
+            if (t >= fall.Count) return false;
+            DrawOwn(sprite, 20, t, ux, uy - fall[t] * LiftY, loop: true);
+            return true;
+        });
+        foreach (bool _ in Wait(t5 + Tick(fall.Count))) yield return true;
+        Trace($"stormsword done: {strikes.Count} bolts on targets, fall {fall.Count} ticks");
+        user.Fade = 1;
+        user.PlayAction(ObsMotionTable.ActionStand, 0);
     }
 }
