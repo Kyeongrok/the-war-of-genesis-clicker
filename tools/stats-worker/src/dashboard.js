@@ -253,13 +253,25 @@ function bugCard(b) {
   const where = c.where || c.scene || (c.chapter ? c.chapter + '장' + (c.turn ? ' ' + c.turn + '턴' : '') : (c.screen || '') + (c.lastGame && c.lastGame !== c.screen ? ' · 마지막 ' + c.lastGame : ''));
   const buttons = Object.keys(STATUS_NAME).filter((s) => s !== b.status)
     .map((s) => '<button data-id="' + b.id + '" data-g="' + b.game + '" data-s="' + s + '">' + STATUS_NAME[s] + '</button>').join(' ')
-    + (b.game !== 'dow' ? '' : ' <button data-reply="' + b.id + '">답 달기</button>');   // 답은 창세기전3만 — 게임의 「내 리포트」에 보인다
+    + (b.game !== 'dow' ? '' : ' <button data-reply="' + b.id + '">답 달기</button>')
+    + (b.game === 'dow' && c.shot ? ' <button data-shot="' + b.id + '">스샷</button>' : '');   // 스크린샷 — 30일 두고 지운다   // 답은 창세기전3만 — 게임의 「내 리포트」에 보인다
   return '<div class="bug"><div class="head"><span class="tag">' + BUG_GAMES[b.game] + '</span><b>#' + b.id + '</b><span class="tag ' + esc(b.status) + '">' + esc(STATUS_NAME[b.status] || b.status) + '</span>'
     + '<span class="dim">' + esc(when) + ' · v' + esc(b.version) + (where ? ' · ' + esc(where) : '') + '</span><span style="flex:1"></span>' + buttons + '</div>'
     + '<div class="text">' + esc(b.text) + '</div>'
     + (b.note ? '<div class="dim">메모: ' + esc(b.note) + '</div>' : '')
     + (b.reply ? '<div class="reply">답(보낸 분에게 보임): ' + esc(b.reply) + '</div>' : '')
+    + (b.game === 'dow' && c.shot ? '<div id="shot-' + b.id + '"></div>' : '')
     + '<details><summary class="dim">같이 온 것</summary><pre>' + esc(JSON.stringify(c, (k, v) => (k === 'gz' && typeof v === 'string' ? '(세이브 ' + v.length + '자 — bugs.ps1 -Id ' + b.id + ' -Save 로 꺼낸다)' : v), 2)) + '</pre></details></div>';
+}
+// 스크린샷 — 관리자 키를 머리에 실어야 해 <img src> 로 못 걸고, 받아서 blob 주소로 띄운다. 다시 누르면 닫는다.
+async function showShot(id) {
+  const box = $('shot-' + id);
+  if (!box) return;
+  if (box.firstChild) { box.innerHTML = ''; return; }
+  const res = await fetch('/v1/bugs/' + id + '/shot', { headers: { Authorization: 'Bearer ' + bugKey() } });
+  if (!res.ok) { box.innerHTML = '<span class="dim">스샷이 없습니다(30일이 지나 지웠을 수 있다)</span>'; return; }
+  const src = URL.createObjectURL(await res.blob());
+  box.innerHTML = '<a href="' + src + '" target="_blank"><img src="' + src + '" style="max-width:100%;margin-top:6px;border:1px solid #444"></a>';
 }
 async function loadBugs() {
   const key = bugKey();
@@ -277,6 +289,7 @@ async function loadBugs() {
     $('bugs').innerHTML = bugs.length ? bugs.map(bugCard).join('') : '<span class="dim">없습니다.</span>';
     $('bugs').querySelectorAll('button[data-id]').forEach((b) => b.onclick = () => markBug(b.dataset.g, Number(b.dataset.id), b.dataset.s));
     $('bugs').querySelectorAll('button[data-reply]').forEach((b) => b.onclick = () => replyBug(bugs.find((x) => x.game !== 'fd2' && x.id === Number(b.dataset.reply))));
+    $('bugs').querySelectorAll('button[data-shot]').forEach((b) => b.onclick = () => showShot(Number(b.dataset.shot)));
   } catch (e) { $('bugerr').textContent = '불러오지 못했습니다: ' + e.message; }
 }
 async function markBug(game, id, status) {

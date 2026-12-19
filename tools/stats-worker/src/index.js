@@ -100,22 +100,38 @@ async function dashboard(env) {
 }
 
 // ── 버그 리포트 ─────────────────────────────────────────────────────────────
-// 게임이 보내는 꼴: { v: 1, install, version, text, context: {...} }. context 는 게임이 붙인 것(판 · OS · 화면 · 전투 · 난이도 · 모드 · 오류 기록 끝 ≤ 20KB).
+// 게임이 보내는 꼴: { v: 1, install, version, text, context: {...}, shot? }. context 는 게임이 붙인 것(판 · OS · 화면 · 전투 · 난이도 · 모드 · 오류 기록 끝 ≤ 20KB).
+// shot 은 고른 경우의 스크린샷(JPEG, base64) — 창세기전3 표에만 받아 bug_shots 에 SHOT_DAYS 일 둔다(용량만 먹으니 오래 안 둔다).
 const BUG_MAX_BODY = 48 * 1024, BUG_MAX_TEXT = 8000, BUG_MAX_CONTEXT = 32 * 1024;
+const BUG_MAX_SHOT = 560_000, SHOT_DAYS = 30;
+
+// base64 JPEG → 바이트. 꼴이 틀리면 null(리포트는 그대로 받고 스샷만 버린다).
+function shotBytes(s) {
+  if (typeof s !== 'string' || s.length === 0 || s.length > BUG_MAX_SHOT || !/^[A-Za-z0-9+/]+={0,2}$/.test(s)) return null;
+  let bin;
+  try { bin = atob(s); } catch { return null; }
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff ? bytes : null;
+}
 const BUG_PER_HOUR = 10, BUG_ALL_PER_HOUR = 300;   // 설치 하나 · 모두 합쳐 한 시간에 받는 수
 
 async function postBug(request, env, url) {
   const table = bugTable(url);
   const raw = await request.text();
-  if (raw.length > BUG_MAX_BODY) return json({ error: 'too large' }, 413);
+  if (raw.length > BUG_MAX_BODY + BUG_MAX_SHOT) return json({ error: 'too large' }, 413);
   let b;
   try { b = JSON.parse(raw); } catch { return json({ error: 'bad json' }, 400); }
   if (!b || b.v !== 1 || !isId(b.install) || typeof b.text !== 'string') return json({ error: 'bad report' }, 400);
   const body = b.text.trim();
   if (!body) return json({ error: 'empty' }, 400);
   if (body.length > BUG_MAX_TEXT) return json({ error: 'text too long' }, 413);
-  const context = JSON.stringify(b.context && typeof b.context === 'object' && !Array.isArray(b.context) ? b.context : {});
-  if (context.length > BUG_MAX_CONTEXT) return json({ error: 'context too large' }, 413);
+  const ctx = b.context && typeof b.context === 'object' && !Array.isArray(b.context) ? b.context : {};
+  if (JSON.stringify(ctx).length > BUG_MAX_CONTEXT) return json({ error: 'context too large' }, 413);
+  if (raw.length - (typeof b.shot === 'string' ? b.shot.length : 0) > BUG_MAX_BODY) return json({ error: 'too large' }, 413);
+  const shot = table === 'bug_reports' ? shotBytes(b.shot) : null;
+  if (shot) ctx.shot = { bytes: shot.length, days: SHOT_DAYS };   // 목록 · bugs.ps1 이 「스샷 있음」 을 알게
+  const context = JSON.stringify(ctx);
 
   const hourAgo = new Date(Date.now() - 3600_000).toISOString();
   const recent = await env.DB.prepare(
@@ -125,6 +141,13 @@ async function postBug(request, env, url) {
   const row = await env.DB.prepare(
     `INSERT INTO ${table} (created_at, version, install, text, context) VALUES (?, ?, ?, ?, ?) RETURNING id`)
     .bind(new Date().toISOString(), text(b.version, 32), b.install, body, context).first();
+  if (shot) {
+    const now = new Date();
+    await env.DB.batch([
+      env.DB.prepare('INSERT OR REPLACE INTO bug_shots (id, created_at, data) VALUES (?, ?, ?)').bind(row.id, now.toISOString(), shot),
+      env.DB.prepare('DELETE FROM bug_shots WHERE created_at < ?').bind(new Date(now - SHOT_DAYS * 86400_000).toISOString()),
+    ]);
+  }
   return json({ ok: true, id: row.id });
 }
 
@@ -176,6 +199,13 @@ async function myBugs(url, env) {
     `SELECT id, created_at, version, substr(text, 1, 300) AS text, status, reply FROM bug_reports WHERE install = ? ORDER BY id DESC LIMIT 50`)
     .bind(install).all();
   return json({ bugs: results });
+}
+
+// 스크린샷 한 장(관리자만) — 없거나 30일이 지나 지웠으면 404.
+async function getBugShot(id, env) {
+  const row = await env.DB.prepare('SELECT data FROM bug_shots WHERE id = ?').bind(id).first();
+  if (!row) return json({ error: 'no shot' }, 404);
+  return new Response(new Uint8Array(row.data), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=3600' } });
 }
 
 async function setBugStatus(id, request, url, env) {
@@ -263,6 +293,8 @@ export default {
       if (pathname === '/v1/bugs' || pathname.startsWith('/v1/bugs/')) {
         if (!isAdmin(request, env)) return json({ error: 'unauthorized' }, 401);
         if (request.method === 'GET' && pathname === '/v1/bugs') return await listBugs(url, env);
+        const shotOf = pathname.match(/^\/v1\/bugs\/(\d{1,12})\/shot$/);
+        if (request.method === 'GET' && shotOf) return await getBugShot(Number(shotOf[1]), env);
         const m = pathname.match(/^\/v1\/bugs\/(\d{1,12})\/status$/);
         if (request.method === 'POST' && m) return await setBugStatus(Number(m[1]), request, url, env);
         return json({ error: 'not found' }, 404);

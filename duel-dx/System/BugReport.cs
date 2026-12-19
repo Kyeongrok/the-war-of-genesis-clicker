@@ -14,6 +14,7 @@ namespace DuelDx;
 /// <item>창은 WinForms 의 여러 줄 글 칸이다 — 한글 IME · 붙여 넣기 · 여러 줄이 그대로 된다. 게임 화면 위에 게임 창을 주인으로 뜬다(파트1 폴더 묻기 창과 같은 길).</item>
 /// <item>게임이 저절로 붙이는 것(<see cref="Context"/>): 판 번호 · OS · 기기 갈래 · 지금 화면(장면 꼬리표) · 전투 · 챕터 · 난이도 · 켠 모드 · 오류 기록의 끝.
 /// 창 아래에 그 요약을 보인다. 전체 경로 · 사용자 이름은 싣지 않는다(<see cref="Scrub"/>).</item>
+/// <item>창을 열 때 지금 화면을 찍어 두고(<see cref="CaptureShot"/>), 「스크린샷 함께 보내기」를 고르면 JPEG 로 같이 보낸다 — 받는 곳은 따로 된 표에 30일만 둔다.</item>
 /// <item>사용자가 「보내기」를 눌렀으니 「익명 전투 통계 보내기」가 꺼져 있어도 보낸다. 못 보내면 줄(<see cref="QueueFolder"/>)에 두었다가 다음에 켤 때 다시 보낸다(<see cref="BattleStats"/> 와 같은 꼴).</item>
 /// <item>화면 밖 시험(<c>DUELDX_OFFSCREEN=1</c>)에서는 창을 안 띄운다 — <c>DUELDX_BUGREPORT_TEXT</c> 에 글이 있으면 그 글을 바로 보낸다(시험 문).
 /// 시험 실행에서는 <c>DUELDX_STATS_URL</c>(로컬 <c>wrangler dev</c> 주소도 된다)을 줄 때만 실제로 보낸다.</item>
@@ -49,14 +50,21 @@ internal sealed class BugReport(GameWindow host)
     internal void Open()
     {
         var context = Context();
+        // 창이 뜨기 전에 찍는다 — 창이 화면을 가리기 전, 사용자가 본 그대로.
+        var shot = CaptureShot();
         if (GameWindow.Offscreen)
         {
             // 화면 밖 시험 — 창을 안 띄운다. 시험 문의 글이 있으면 그 글로 보내는 길을 탄다.
             if (Environment.GetEnvironmentVariable("DUELDX_BUGREPORT_TEXT") is { Length: > 0 } text)
             {
-                // DUELDX_BUGREPORT_SAVE=1 이면 창의 「세이브 함께 보내기」를 고른 것처럼 마지막 세이브를 싣는다.
+                // DUELDX_BUGREPORT_SAVE=1 이면 창의 「세이브 함께 보내기」를 고른 것처럼 마지막 세이브를 싣는다. _SHOT=1 이면 스크린샷도.
                 if (Environment.GetEnvironmentVariable("DUELDX_BUGREPORT_SAVE") == "1" && LatestSavePath() is { } save) AttachSave(context, save);
-                Submit(text, context);
+                if (Environment.GetEnvironmentVariable("DUELDX_BUGREPORT_SHOT") == "1" && shot is { } s)
+                {
+                    File.WriteAllBytes(Path.Combine(Path.GetTempPath(), "dueldx_bugshot.jpg"), s.Jpeg);   // 시험이 무엇이 갔는지 보게
+                    Submit(text, context, s.Jpeg);
+                }
+                else Submit(text, context);
             }
             else host.Toast("화면 밖 시험에서는 버그 리포트 창을 띄우지 않습니다");
             return;
@@ -67,10 +75,11 @@ internal sealed class BugReport(GameWindow host)
         {
             string? save = LatestSavePath();
             string? saveLabel = save == null ? null : $"{Path.GetFileName(save)} · {File.GetLastWriteTime(save):yyyy-MM-dd HH:mm}";
-            if (BugReportDialog.Ask(owner, Summary(context), saveLabel, out bool attach) is { } written)
+            string? shotLabel = shot is { } s ? $"{s.W}×{s.H} · {(s.Jpeg.Length + 1023) / 1024}KB" : null;
+            if (BugReportDialog.Ask(owner, Summary(context), saveLabel, shotLabel, out bool attach, out bool attachShot) is { } written)
             {
                 if (attach && save != null) AttachSave(context, save);
-                Submit(written, context);
+                Submit(written, context, attachShot ? shot?.Jpeg : null);
             }
         }
         finally { owner.ReleaseHandle(); }
@@ -119,6 +128,45 @@ internal sealed class BugReport(GameWindow host)
         }
     }
 
+    /// <summary>스크린샷 JPEG 한도 — 받는 곳(tools/stats-worker BUG_MAX_SHOT)은 base64 560,000자(약 420KB)까지 받는다.</summary>
+    internal const int MaxShotBytes = 400 * 1024;
+
+    /// <summary>스크린샷 가로 최대 — 2560×1440 전체 화면도 글이 읽힐 만큼만 줄인다.</summary>
+    private const int ShotMaxWidth = 1600;
+
+    /// <summary>
+    /// 지금 화면을 찍어 JPEG 로 — 가로 <see cref="ShotMaxWidth"/> 까지 줄이고, <see cref="MaxShotBytes"/> 를 넘으면 질을 낮춰 다시. 못 찍으면 null.
+    /// </summary>
+    internal (byte[] Jpeg, int W, int H)? CaptureShot()
+    {
+        try
+        {
+            using var frame = host.CaptureFrame();
+            int w = Math.Min(ShotMaxWidth, frame.Width), h = Math.Max(1, (int)Math.Round(frame.Height * (double)w / frame.Width));
+            using var small = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+            using (var g = Graphics.FromImage(small))
+            {
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                g.DrawImage(frame, 0, 0, w, h);
+            }
+            var codec = System.Drawing.Imaging.ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == System.Drawing.Imaging.ImageFormat.Jpeg.Guid);
+            foreach (long quality in new long[] { 80, 65, 50, 35 })
+            {
+                using var parameters = new System.Drawing.Imaging.EncoderParameters(1);
+                parameters.Param[0] = new System.Drawing.Imaging.EncoderParameter(System.Drawing.Imaging.Encoder.Quality, quality);
+                using var stream = new MemoryStream();
+                small.Save(stream, codec, parameters);
+                if (stream.Length <= MaxShotBytes) return (stream.ToArray(), w, h);
+            }
+            return null;
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException or ArgumentException or InvalidOperationException or OutOfMemoryException)
+        {
+            System.Diagnostics.Debug.WriteLine($"[Bug] shot {ex.GetType().Name}: {ex.Message}");
+            return null;
+        }
+    }
+
     private bool _keyHinted;
 
     /// <summary>이야기 장면이 처음 열릴 때 한 번 — 「F12 로 버그 리포트」를 알린다(메뉴가 없는 장면에서도 보낼 수 있다는 것을 알게).</summary>
@@ -130,7 +178,7 @@ internal sealed class BugReport(GameWindow host)
     }
 
     /// <summary>글 하나를 줄에 세우고 뒤에서 보낸다 — 결과는 토스트로 알린다.</summary>
-    internal void Submit(string text, Dictionary<string, object?> context)
+    internal void Submit(string text, Dictionary<string, object?> context, byte[]? shot = null)
     {
         text = text.Trim();
         if (text.Length == 0) return;
@@ -138,7 +186,11 @@ internal sealed class BugReport(GameWindow host)
         try
         {
             Directory.CreateDirectory(QueueFolder);
-            var body = new { v = 1, install = BattleStats.InstallId(), version = GameWindow.AppVersion.TrimStart('v'), text, context };
+            var body = new Dictionary<string, object?>
+            {
+                ["v"] = 1, ["install"] = BattleStats.InstallId(), ["version"] = GameWindow.AppVersion.TrimStart('v'), ["text"] = text, ["context"] = context,
+            };
+            if (shot != null) body["shot"] = Convert.ToBase64String(shot);   // 받는 곳이 따로 된 표(bug_shots)에 30일 둔다
             // 이름은 적은 때 — 오래된 것부터 보낸다.
             string name = $"{DateTime.UtcNow:yyyyMMddHHmmssfff}-{Guid.NewGuid():N}.json";
             File.WriteAllText(Path.Combine(QueueFolder, name), JsonSerializer.Serialize(body));
@@ -382,7 +434,7 @@ internal sealed class BugReport(GameWindow host)
             lines.Add("장면: " + string.Join(" · ", cut.Where(kv => kv.Value != null).Select(kv => kv.Key == "kind" ? $"{kv.Value}" : $"{kv.Key} {kv.Value}")));
         if (c.TryGetValue("loadError", out var err)) lines.Add($"읽기 오류: {err}");
         if (c.TryGetValue("crashLogAt", out var at)) lines.Add($"오류 기록(dueldx_crash.log)의 끝 — {at} 에 적힌 것");
-        lines.Add("이름 · 세이브 · 폴더 경로는 보내지 않습니다. 설치마다 하나인 무작위 번호만 같이 갑니다.");
+        lines.Add("이름 · 폴더 경로는 보내지 않습니다(세이브 · 스크린샷은 아래에서 고른 것만). 설치마다 하나인 무작위 번호만 같이 갑니다.");
         lines.Add("F12 로 컷신 · 이야기 장면 중에도 이 창을 엽니다.");
         return string.Join(Environment.NewLine, lines);
     }
@@ -397,9 +449,11 @@ internal static class BugReportDialog
     /// <summary>창을 띄워 글을 받는다 — 취소하거나 비워 두면 null.</summary>
     /// <param name="saveLabel">붙일 수 있는 마지막 세이브(이름 · 시각). 없으면 null — 체크 칸을 안 둔다.</param>
     /// <param name="attachSave">「마지막 세이브 파일 함께 보내기」를 골랐는지.</param>
-    internal static string? Ask(System.Windows.Forms.IWin32Window owner, string summary, string? saveLabel, out bool attachSave)
+    /// <param name="shotLabel">찍어 둔 스크린샷(크기 · 용량). 못 찍었으면 null — 체크 칸을 안 둔다.</param>
+    /// <param name="attachShot">「스크린샷 함께 보내기」를 골랐는지.</param>
+    internal static string? Ask(System.Windows.Forms.IWin32Window owner, string summary, string? saveLabel, string? shotLabel, out bool attachSave, out bool attachShot)
     {
-        attachSave = false;
+        attachSave = attachShot = false;
         // 4K 처럼 배율이 큰 화면에서 글이 잘렸다(v1.0.44 · 45) — 칸 높이를 정하지 않고 글 크기에 맞춰 늘어나는 배치(TableLayoutPanel · AutoSize)로,
         // 글꼴은 창 DPI 의 점(px)으로 정해 모든 칸이 같은 크기 글을 쓴다. 폭과 글 칸 높이만 DPI 로 키운다.
         float k = Math.Max(1f, GetDpiForWindow(owner.Handle) / 96f);
@@ -463,12 +517,23 @@ internal static class BugReportDialog
             AutoSize = true, Checked = true, Margin = new System.Windows.Forms.Padding(0, S(8), 0, 0),
             Text = $"마지막 세이브 파일 함께 보내기 ({saveLabel})",
         };
-        layout.Controls.AddRange(save == null ? [head, box, count, info, bottom] : [head, box, count, info, save, bottom]);
+        // 스크린샷 — 리포트 창을 열기 직전의 게임 화면. 글로 적기 어려운 화면 문제(잘림 · 겹침)를 보게(버그 리포트 #163 요청). 기본으로 고른다.
+        var shot = shotLabel == null ? null : new System.Windows.Forms.CheckBox
+        {
+            AutoSize = true, Checked = true, Margin = new System.Windows.Forms.Padding(0, S(8), 0, 0),
+            Text = $"지금 게임 화면 스크린샷 함께 보내기 ({shotLabel})",
+        };
+        var controls = new List<System.Windows.Forms.Control> { head, box, count, info };
+        if (save != null) controls.Add(save);
+        if (shot != null) controls.Add(shot);
+        controls.Add(bottom);
+        layout.Controls.AddRange([.. controls]);
         form.Controls.Add(layout);
         form.CancelButton = cancel;
         form.Shown += (_, _) => box.Focus();
         if (form.ShowDialog(owner) != System.Windows.Forms.DialogResult.OK) return null;
         attachSave = save?.Checked == true;
+        attachShot = shot?.Checked == true;
         string text = box.Text.Trim();
         return text.Length > 0 ? text : null;
     }

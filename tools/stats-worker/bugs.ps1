@@ -7,6 +7,7 @@
   ./bugs.ps1 -Status all -Since 40        # 40 번 뒤의 모든 리포트
   ./bugs.ps1 -Id 42                       # 42 번 하나를 자세히(오류 기록 끝까지)
   ./bugs.ps1 -Id 42 -Save                 # 42 번에 붙어 온 세이브를 bug-42-<이름>.json 으로 꺼낸다(-Out 폴더, 기본 지금 폴더)
+  ./bugs.ps1 -Id 42 -Shot                 # 42 번에 붙어 온 스크린샷을 bug-42.jpg 로 꺼낸다(받는 곳은 30일만 둔다)
   ./bugs.ps1 -Mark 42 -Status fixed -Note "v1.0.43 에서 고침"
   ./bugs.ps1 -Url http://127.0.0.1:8833 -KeyFile .\test-key.txt   # 로컬 wrangler dev 에 대고
 
@@ -24,6 +25,7 @@ param(
   [string]$KeyFile = (Join-Path $HOME '.dueldx-bug-admin-key'),
   [switch]$Json,
   [switch]$Save,
+  [switch]$Shot,
   [string]$Out = '.'
 )
 
@@ -68,6 +70,17 @@ $r = Call 'GET' ("/v1/bugs?since=$from&status=$([uri]::EscapeDataString($Status)
 $bugs = @($r.bugs)
 if ($Id -gt 0) { $bugs = @($bugs | Where-Object { $_.id -eq $Id }) }
 
+# ── 붙어 온 스크린샷 꺼내기 — 받는 곳 bug_shots 표(30일 뒤 지운다) ──────────────
+if ($Shot) {
+  if ($Id -le 0) { throw "-Shot 은 -Id 와 함께 주세요" }
+  New-Item -ItemType Directory -Force $Out | Out-Null
+  $path = Join-Path (Resolve-Path $Out) "bug-$Id.jpg"
+  try { Invoke-WebRequest -Uri "$Url/v1/bugs/$Id/shot" -Headers $headers -OutFile $path }
+  catch { Write-Output "#$Id 에는 스크린샷이 없습니다(안 보냈거나 30일이 지나 지웠다)"; return }
+  Write-Output "스크린샷 → $path ($((Get-Item $path).Length) 바이트)"
+  return
+}
+
 # ── 붙어 온 세이브 꺼내기 — 게임이 gzip 해 base64 로 context.save.gz 에 싣는다(duel-dx/System/BugReport.cs AttachSave) ──
 if ($Save) {
   if ($Id -le 0) { throw "-Save 는 -Id 와 함께 주세요" }
@@ -94,6 +107,7 @@ foreach ($b in $bugs) {
   Write-Output ("   환경: {0} · {1} · {2} · {3}{4}{5}" -f $c.game, $c.os, $c.platform, $c.res, $(if ($c.fullscreen) { ' 전체화면' } else { '' }), $(if ($c.hiResUi) { ' 새UI' } else { '' }))
   if ($c.mods -and @($c.mods).Count) { Write-Output ("   모드: " + (@($c.mods) -join ', ')) }
   if ($c.loadError) { Write-Output ("   읽기 오류: " + $c.loadError) }
+  if ($c.shot) { Write-Output ("   스크린샷: {0}KB — -Shot 으로 꺼낸다({1}일 뒤 지움)" -f [math]::Ceiling($c.shot.bytes / 1024), $c.shot.days) }
   if ($c.save) { Write-Output ("   세이브: {0} ({1}){2}" -f $c.save.name, $c.save.at, $(if ($c.save.gz) { ' — -Save 로 꺼낸다' } else { ' — 안 실림: ' + $c.save.skipped })) }
   if ($c.crashLog) {
     $lines = @($c.crashLog -split "`n")
