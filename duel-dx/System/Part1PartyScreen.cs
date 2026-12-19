@@ -50,22 +50,38 @@ internal sealed class Part1PartyScreen(GameWindow host, Part1TitleScreen shell)
         return [.. host.Part1.Bag.Distinct().Where(id => Part1Item.ById(items, id) is { } item && item.CanEquipFreeingHand(chr, slot, chr.Equipment, items))];
     }
 
+    /// <summary>
+    /// 가방 줄 틀(판 원점 기준) — 고른 칸 오른쪽에서 시작하고, 나가기 단추 위까지 다 안 들면 능력치 아래로 올리고 그래도 넘치면
+    /// 왼쪽으로 열을 늘린다(버그 리포트 #154 · #163: 아이템이 많으면 목록이 화면 아래로 잘렸다). <paramref name="count"/> 는 「빼기」까지.
+    /// </summary>
+    private static ChoiceGrid BagGrid(int count) =>
+        ChoiceGrid.Fit(count, BagX, SlotY, 200, RowH, 0, 4, ListX, BagTopMin, BagX + 200, 446);
+
+    /// <summary>가방 줄이 올라갈 수 있는 맨 위 — 능력치 두 줄(ListY + 30 + 22) 아래.</summary>
+    private const int BagTopMin = ListY + 30 + 22 + 24;
+
     private int HitAt(int bx, int by)
     {
         var (ox, oy) = host.Mos.MosesOrigin();
         int x = bx - ox, y = by - oy;
         if (x >= 250 && x < 250 + Part1TitleScreen.ButtonW && y >= 446 && y < 446 + Part1TitleScreen.ButtonH) return ButtonHit;
+        // 가방 줄을 먼저 — 넘쳐서 여러 열이면 사람 줄 · 장비 칸 위를 덮는다.
+        if (_slot >= 0 && Member(_member) is { } picking)
+        {
+            int count = BagFor(picking, _slot).Count + 1;                   // 맨 끝 줄은 「빼기」
+            var grid = BagGrid(count);
+            for (int i = 0; i < count; i++)
+            {
+                var (cx, cy, cw, ch) = grid.Cell(i);
+                if (x >= cx && x < cx + cw && y >= cy && y < cy + ch) return BagHit + i;
+            }
+            if (x >= grid.Left && x < grid.Left + grid.Width && y >= grid.Top && y < grid.Top + grid.Height) return -1;
+        }
         for (int i = 0; i < Members.Count; i++)
             if (x >= ListX && x < ListX + RowW && y >= ListY + i * (RowH + 2) && y < ListY + i * (RowH + 2) + RowH) return i;
         for (int s = 0; s < 5; s++)
             if (x >= InfoX && x < InfoX + 200 && y >= SlotY + s * RowH && y < SlotY + (s + 1) * RowH - 2) return SlotHit + s;
         if (x >= InfoX && x < InfoX + 200 && y >= RideY && y < RideY + RowH - 2) return RideHit;
-        if (_slot >= 0 && Member(_member) is { } chr)
-        {
-            int count = BagFor(chr, _slot).Count + 1;                       // 맨 끝 줄은 「빼기」
-            for (int i = 0; i < count; i++)
-                if (x >= BagX && x < BagX + 196 && y >= SlotY + i * RowH && y < SlotY + (i + 1) * RowH - 2) return BagHit + i;
-        }
         return -1;
     }
 
@@ -79,7 +95,11 @@ internal sealed class Part1PartyScreen(GameWindow host, Part1TitleScreen shell)
         for (int s = 0; s < 5; s++) list.Add((ox + InfoX, oy + SlotY + s * RowH, 200, RowH - 2));
         list.Add((ox + InfoX, oy + RideY, 200, RowH - 2));
         if (_slot >= 0 && Member(_member) is { } chr)
-            for (int i = 0, count = BagFor(chr, _slot).Count + 1; i < count; i++) list.Add((ox + BagX, oy + SlotY + i * RowH, 196, RowH - 2));
+            for (int i = 0, count = BagFor(chr, _slot).Count + 1; i < count; i++)
+            {
+                var (cx, cy, cw, ch) = BagGrid(count).Cell(i);
+                list.Add((ox + cx, oy + cy, cw, ch));
+            }
         list.Add((ox + 250, oy + 446, Part1TitleScreen.ButtonW, Part1TitleScreen.ButtonH));
     }
 
@@ -199,12 +219,15 @@ internal sealed class Part1PartyScreen(GameWindow host, Part1TitleScreen shell)
             if (_slot >= 0)
             {
                 var options = BagFor(chr, _slot);
+                var grid = BagGrid(options.Count + 1);
+                if (grid.Cols > 1 || grid.Top < SlotY)   // 장비 칸 · 능력치 위를 덮을 때는 바탕을 먼저 깔아 밑글이 안 비치게
+                    host.UiFill(ox + grid.Left - 4, oy + grid.Top - 4, grid.Width + 4, grid.Height + 6, 0xFF141A24);
                 for (int i = 0; i <= options.Count; i++)
                 {
-                    int y = oy + SlotY + i * RowH;
+                    var (cx, cy, cw, ch) = grid.Cell(i);
                     string label = i < options.Count ? $"{Part1Item.ById(items, options[i])?.Name} ×{host.Part1.Bag.Count(b => b == options[i])}" : "(빼기)";
-                    host.UiFill(ox + BagX, y, 196, RowH - 2, _hover == BagHit + i ? 0xF0305080u : 0xC0202838u);
-                    host.UiText(label, ox + BagX + 8, y + 4, GameWindow.White, 12);
+                    host.UiFill(ox + cx, oy + cy, cw, ch, _hover == BagHit + i ? 0xF0305080u : 0xC0202838u);
+                    host.UiText(label, ox + cx + 8, oy + cy + 4, GameWindow.White, 12);
                 }
                 if (options.Count == 0) host.UiText("가방에 맞는 것이 없다", ox + BagX, oy + SlotY - 24, 0xFFB0C0D8, 12);
             }

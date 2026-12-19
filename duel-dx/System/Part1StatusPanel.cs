@@ -84,7 +84,15 @@ internal sealed class Part1StatusPanel(GameWindow host)
 
     internal const int JobRowH = 24, JobBoxW = 150;
 
-    private (int X, int Y, int W, int H) JobChoiceRow(int i) => (_jobRow.X + 6, _jobRow.Y + _jobRow.H + 10 + i * JobRowH, JobBoxW - 12, JobRowH - 2);
+    private (int X, int Y, int W, int H) JobChoiceRow(int i) => JobGrid().Cell(i);
+
+    /// <summary>직업 목록 틀 — 직업 줄 아래, 화면에 다 안 들면 올리고 여러 열로(<see cref="ChoiceGrid"/>).</summary>
+    private ChoiceGrid JobGrid() => FitOnScreen(_jobChoices?.Count ?? 0, _jobRow.X, _jobRow.Y + _jobRow.H + 4, JobBoxW);
+
+    /// <summary>고를 것 목록을 보이는 화면(카메라) 안에 맞춘다 — 줄 높이 <see cref="JobRowH"/>, 안쪽 여백 6.</summary>
+    private ChoiceGrid FitOnScreen(int count, int x, int y, int colW) =>
+        ChoiceGrid.Fit(count, x, y, colW, JobRowH, 6, 0,
+                       host._camX + 4, host._camY + 4, host._camX + host.ViewWidth - 4, host._camY + host.ViewHeight - 4);
 
     /// <summary>
     /// 직업 줄을 누르면 — 바꿀 수 있는 직업 목록을 띄운다(원본 0x1009e6f0: Job.dat 머리 짝 다섯이 조건 — 그 어빌리티를 그 레벨 이상). 행동은 안 쓴다.
@@ -148,10 +156,14 @@ internal sealed class Part1StatusPanel(GameWindow host)
 
     /// <summary>떠 있는 장비 목록(슬롯을 누르면 그 칸에 낄 수 있는 가방의 아이템이 뜬다 — 원본 0x100925f0, 사용자 화면) — 0 은 「벗기」.</summary>
     private List<int>? _equipChoices;
+    private int _testEquipSlot = int.TryParse(Environment.GetEnvironmentVariable("DUELDX_P1EQUIP"), out int s) && s is >= 0 and < 5 ? s : -1;
     private int _equipSlot;
 
-    private (int X, int Y, int W, int H) EquipChoiceRow(int i) =>
-        (_equipRows[_equipSlot].X + 6, _equipRows[_equipSlot].Y + EquipRowH + 10 + i * JobRowH, EquipBoxW - 12, JobRowH - 2);
+    private (int X, int Y, int W, int H) EquipChoiceRow(int i) => EquipGrid().Cell(i);
+
+    /// <summary>장비 목록 틀 — 누른 칸 아래, 화면에 다 안 들면 올리고 여러 열로(버그 리포트 #154 · #163).</summary>
+    private ChoiceGrid EquipGrid() =>
+        FitOnScreen(_equipChoices?.Count ?? 0, _equipRows[_equipSlot].X, _equipRows[_equipSlot].Y + EquipRowH + 4, EquipBoxW);
 
     internal const int EquipBoxW = 190;
 
@@ -560,14 +572,16 @@ internal sealed class Part1StatusPanel(GameWindow host)
         if (anyLocked)
             host.UiText($"다른 직업에서 배운 것 {otherJob}개", lx + 8, ly + 6 + rows.Count * RowH + (teach.Count > 0 ? 16 : 0) + 2, 0xFF808890, 10);
 
+        // DUELDX_P1EQUIP=<칸> — 처음 그릴 때 그 칸의 장비 목록을 한 번 연다(화면 밖 시험용 — 목록이 화면 안에 드는지).
+        if (_testEquipSlot >= 0) { int slot = _testEquipSlot; _testEquipSlot = -1; OpenEquipChoices(Part1Game.ChrBase + chr.Code, slot); }
+
         // 장비 목록 — 누른 슬롯 아래에 틀 창, 줄마다 그림 · 이름. 짚은 줄은 아이템 설명.
         if (_equipChoices is { } equipChoices)
         {
             hoverItem = null;
-            var (ex, ey, _, _) = _equipRows[_equipSlot];
-            int eh = 12 + equipChoices.Count * JobRowH;
-            host.UiFill(ex, ey + EquipRowH + 4, EquipBoxW, eh, 0xFF201838);
-            host.UiFrame(ex, ey + EquipRowH + 4, EquipBoxW, eh);
+            var grid = EquipGrid();
+            host.UiFill(grid.Left, grid.Top, grid.Width, grid.Height, 0xFF201838);
+            host.UiFrame(grid.Left, grid.Top, grid.Width, grid.Height);
             for (int i = 0; i < equipChoices.Count; i++)
             {
                 var (rx, ry, rw, rh) = EquipChoiceRow(i);
@@ -587,8 +601,9 @@ internal sealed class Part1StatusPanel(GameWindow host)
         {
             hoverItem = null;
             // 틀 바탕이 비쳐 뒤 패널 글이 보였다 — 먼저 불투명하게 깐다.
-            host.UiFill(_jobRow.X, _jobRow.Y + _jobRow.H + 4, JobBoxW, 12 + choices.Count * JobRowH, 0xFF201838);
-            host.UiFrame(_jobRow.X, _jobRow.Y + _jobRow.H + 4, JobBoxW, 12 + choices.Count * JobRowH);
+            var grid = JobGrid();
+            host.UiFill(grid.Left, grid.Top, grid.Width, grid.Height, 0xFF201838);
+            host.UiFrame(grid.Left, grid.Top, grid.Width, grid.Height);
             for (int i = 0; i < choices.Count; i++)
             {
                 var (rx, ry, rw, rh) = JobChoiceRow(i);
