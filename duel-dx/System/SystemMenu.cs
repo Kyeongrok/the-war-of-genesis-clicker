@@ -174,6 +174,7 @@ internal sealed unsafe partial class SystemMenu(GameWindow host)
         host.Mos._mosesOpen = false;
         host.Mos._mosesPage = -1;
         host.EpisodesScr._episodesOpen = false;          // 연대표에서 EXIT GAME — 연대표 장면을 끝낸다(0x10106530, 감사 F3)
+        host._mixer.StopEffect(BattleScene.Part1LoopSoundTag);   // 전투 사건이 건 되풀이 효과음 — 판을 끝내지 않고 나가면 타이틀에서도 울렸다(버그 리포트 #169)
         host._battleLoaded = false;
         host.ResizeBoard(TitleBoardCols, TitleBoardRows);
         host.TitleScr.OpenTitle();
@@ -466,14 +467,7 @@ internal sealed unsafe partial class SystemMenu(GameWindow host)
             return;
         }
         // 「배경음악」 체크 상자 — (78,120) 언저리.
-        if (bx >= x + 70 && bx < x + 200 && by >= y + 116 && by < y + 134)
-        {
-            _bgmOn = !_bgmOn;
-            if (!_bgmOn) host._mixer.StopMusic();   // 곡 번호는 남긴다 — 켜면 되살린다
-            else if (host._musicId > 0) host.PlayMusicFile(host._musicId, loop: true);
-            host.SaveSettings();
-            return;
-        }
+        if (bx >= x + 70 && bx < x + 200 && by >= y + 116 && by < y + 134) { ToggleBgm(); return; }
         // 닫으면 메뉴로 돌아간다 — 다른 하위 창과 같다(0x100e39f0 → vt+0xcc, ba-20 G22). 전에는 메뉴까지 닫혔다.
         if (bx >= x + VolumeW - 24 && by < y + 26 || by >= y + VolumeH - 30) { _volumeWindow = false; ReturnToSystemMenu(); }
     }
@@ -483,6 +477,27 @@ internal sealed unsafe partial class SystemMenu(GameWindow host)
     /// S.E 는 음성의 선형 크기이고, Snd 효과음은 <see cref="SndGain"/> 이 막대 1점당 −0.5 dB 로 셈한다(V3). 시작 때도 한 번 부른다(V2).
     /// 파트1 곡 · 효과음은 파트1 원본 법(<see cref="GameWindow.Part1Gain"/>)으로 바꿔 셈한다.
     /// </summary>
+    /// <summary>
+    /// 설정 창 「게임」 갈래의 음량 줄 — 음량 창과 같은 값(5~100, 5 씩)을 바꾼다. 음량 창은 시스템 메뉴에만 있어 파트1 은 전투에서만 열렸다 —
+    /// 타이틀 · 챕터 지도 · 마을에서도 바꾸게 메뉴 막대의 설정 창에 둔다(버그 리포트 #168).
+    /// </summary>
+    internal void StepVolume(bool bgm, int delta)
+    {
+        if (bgm) _bgmVolume = Math.Clamp(_bgmVolume + 5 * delta, 5, 100);
+        else _seVolume = Math.Clamp(_seVolume + 5 * delta, 5, 100);
+        ApplyVolumes();
+        host.SaveSettings();
+    }
+
+    /// <summary>「배경음악」 켜고 끄기 — 끄면 음악을 멈추고 켜면 지금 곡을 다시 튼다(곡 번호는 남긴다). 음량 창 · 설정 창이 같이 쓴다.</summary>
+    internal void ToggleBgm()
+    {
+        _bgmOn = !_bgmOn;
+        if (!_bgmOn) host._mixer.StopMusic();
+        else if (host._musicId > 0) host.PlayMusicFile(host._musicId, loop: true);
+        host.SaveSettings();
+    }
+
     internal void ApplyVolumes()
     {
         host._mixer.MusicVolume = host.MusicVolumeFor(host._musicId);   // 파트1 곡은 파트1 원본 법(버그 리포트 #60)

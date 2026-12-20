@@ -104,6 +104,9 @@ internal sealed unsafe partial class BattleScene
         if (host._scene.IsPart1) Part1Objects.Reset();   // 맵 물체도 처음 동작(0)으로 — 판을 세울 때 · RESTART
         _part1Range?.Reset();                      // 전장 범위도 맵 전체로(0x100895c0) — 행동 103 이 다시 정한다
         _part1Fields?.Clear();                     // 에너지 필드의 남은 기운도
+        // 사건이 건 되풀이 효과음(205)도 판과 함께 끝난다 — 전에는 전투를 끝내야만 꺼져, RESTART · 불러오기 · 다른 판으로 가도
+        // 「인페르노의 음모」 첫 판의 비상벨이 게임을 끌 때까지 울렸다(버그 리포트 #169).
+        host._mixer.StopEffect(Part1LoopSoundTag);
         _events = [];
         _eventFired = [];
         _eventBgm = null;

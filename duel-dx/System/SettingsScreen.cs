@@ -109,6 +109,12 @@ internal sealed unsafe class SettingsScreen(GameWindow host)
                     difficulty,
                     new("게임 속도", host._gameSpeed == 100 ? "보통(원본)" : $"{host._gameSpeed / 100.0:0.#}배",
                         Step: d => host.OnMenuCommand(MenuSpeedBase + Cycle(speed, d, SpeedChoices.Length))),
+                    // 음량 — 시스템 메뉴 VOLUME 창과 같은 값. 파트1 은 그 창이 전투에서만 열려 여기에도 둔다(버그 리포트 #168).
+                    new("배경음악 음량", $"{host.Sys._bgmVolume}", Step: d => host.Sys.StepVolume(bgm: true, d),
+                        NoPrev: host.Sys._bgmVolume <= 5, NoNext: host.Sys._bgmVolume >= 100),
+                    new("효과음 음량", $"{host.Sys._seVolume}", Step: d => host.Sys.StepVolume(bgm: false, d),
+                        NoPrev: host.Sys._seVolume <= 5, NoNext: host.Sys._seVolume >= 100),
+                    new("배경음악 켜기", "", Toggle: host.Sys.ToggleBgm, On: host.Sys._bgmOn),
                     new("게임 끝내기", "", Press: () => host.OnMenuCommand(MenuExit)),
                 ];
             }
