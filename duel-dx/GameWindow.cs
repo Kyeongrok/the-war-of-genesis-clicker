@@ -106,6 +106,14 @@ internal sealed unsafe partial class GameWindow : IDisposable
         if (_battleLoaded && _scene.IsPart1 && BoardIsMap && !Fld.FieldOpen && !Mos._mosesOpen) return Btl.Part1Occlusion.Pick(col, by, Part1RowAt(col, by));
         // 높이가 다른 칸들의 윗면이 같은 자리에 겹칠 수 있다 — 앞(아래) 칸부터 보되, 벽 칸(플래그 &9 — 못 들어가는 칸)은 뒤에 설 수 있는 칸이
         // 겹쳐 있으면 양보한다. 전에는 높은 벽 칸이 그 뒤 바닥 칸의 클릭을 가로챘다(Btl 0298 의 (21,12) 가 줄 16 으로 잡힘).
+        // 물체(상자 · 문 …)가 선 칸이 겹쳐 있으면 그 칸이 먼저다 — 물체 그림은 지도 그림 위에 그려져 눈에 보이는데, 앞의 높은 칸 윗면이 겹치면
+        // 그 칸이 클릭을 가로챘다(버그 리포트 #164: Btl 219 의 (13,26) 상자를 높이 4 인 (13,29) 가 가려 눌리지 않았다).
+        if (_battleLoaded && _map is not null && !Fld.FieldOpen && !Mos._mosesOpen)
+            for (int row = Rows - 1; row >= 0; row--)
+            {
+                int top = CellTop(col, row);
+                if (by >= top && by < top + TileH && Btl.ObjectAt(col, row) != null) return row;
+            }
         int wall = -1;
         for (int row = Rows - 1; row >= 0; row--)
         {
@@ -1615,7 +1623,7 @@ internal sealed unsafe partial class GameWindow : IDisposable
         DrawVoiceNotice(_camX + ViewWidth - 12, _camY + 10);
         DrawOutcomeBanner();
         Btl.DrawUnitInfo();
-        if (!Mos._mosesOpen) Sys.DrawSystem();
+        if (!Mos._mosesOpen && !TitleScr.Part1Shown) Sys.DrawSystem();   // 파트1 화면 위에는 DrawTitle 이 그린다(두 번 그리면 새 UI 의 반투명 틀이 짙어진다)
         Btl.DrawDeployPanel();
         Btl.DrawLevelUp();
         PerfMark("창");

@@ -61,6 +61,9 @@ internal sealed unsafe class TitleScreen(GameWindow host)
     }
 
     internal bool _titleOpen;
+
+    /// <summary>파트1 화면(타이틀 · 지도 · 마을 · 필드 · 연대표)이 타이틀 차례에 그려지고 있나 — 그러면 시스템 창은 <see cref="DrawTitle"/> 가 그 위에 그린다.</summary>
+    internal bool Part1Shown => _titleOpen && host._part1TitleScr is { _open: true };
     internal int _titleHover = -1;
     internal double _titleOpenedAt;
     /// <summary>타이틀 곡을 건 때 — 3340틱 뒤 다시 건다(기록 화면을 다녀와도 안 바뀐다).</summary>
@@ -346,7 +349,9 @@ internal sealed unsafe class TitleScreen(GameWindow host)
     internal void DrawTitle()
     {
         if (!_titleOpen) return;
-        if (host._part1TitleScr is { _open: true } part1) { part1.Draw(); return; }
+        // 파트1 타이틀 · 지도 · 마을 · 필드는 판 전체를 다시 칠한다 — 시스템 창(저장 칸 · 확인)을 그 위에 그린다. Compose 가 먼저 그린 것은
+        // 「새 UI」를 끄면 판(fb)에 들어가 이 그림에 덮여, 타이틀 LOAD GAME · 지도 메뉴 「저장」의 칸 창이 안 보이고 클릭만 됐다(버그 리포트 #165 · #166 · #167).
+        if (host._part1TitleScr is { _open: true } part1) { part1.Draw(); host.Sys.DrawSystem(); return; }
         if (_musicAfterOpening && !host.Cut.Playing)
         {
             _musicAfterOpening = false;
