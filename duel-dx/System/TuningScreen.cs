@@ -283,7 +283,9 @@ internal sealed unsafe class TuningScreen(GameWindow host)
         ("파트1 차례 테두리", "차례인 유닛에 주황·노랑 반짝이는 테두리", MenuPart1TurnOutline, host._part1TurnOutline),
         // 파트1 원본 턴 메뉴 — 파트2 링으로 나오니 파트2 규칙을 기대한 제보가 잦았다(사용자 요청). 기본 켬, 끄면 예전 링.
         ("파트1 원본 턴 메뉴", "파트1 차례 메뉴를 원본처럼 글 단추 넷으로(끄면 파트2 링)", MenuPart1TurnButtons, host._part1TurnButtons),
-        ("가려진 캐릭터 반투명", "기둥·벽 뒤에 선 유닛을 반투명으로 비춘다", MenuCoverGhost, host._coverGhost),
+        // 가려진 캐릭터 반투명 — 파트1 은 원본 맵 띠가 풀밭 · 숲 가장자리째 유닛을 덮어(버그 리포트 #170~#173) 따로 두고 기본 켬.
+        ("파트1 가려진 캐릭터 반투명", "기둥·벽·나무 뒤에 선 유닛을 반투명으로 비춘다", MenuPart1CoverGhost, host._part1CoverGhost),
+        ("파트2 가려진 캐릭터 반투명", "기둥·벽 뒤에 선 유닛을 반투명으로 비춘다", MenuCoverGhost, host._coverGhost),
         ("튜토리얼에서도 저장", "파트1 튜토리얼 전투에서도 SAVE(원본은 막는다)", MenuPart1TutorialSave, host._part1TutorialSave),
         ("무작위 상자는 시작 때", "파트1 무작위 상자를 전투 시작에 정함(끄면 열 때)", MenuPart1ChestRoll, host._part1ChestRollAtStart),
         // 사략해적 일수 +10 — 전투를 다 하면 일수가 모자란다(버그 리포트 #143). 파트1 챕터 4 의 턴 한도만 늘린다.

@@ -400,7 +400,7 @@ internal sealed unsafe partial class BattleScene
                     if (host._showGauges) { var g = GaugeRect(u); covered.Add((g.X, g.Y, g.W, g.H, CoverKey(u))); }
                 }
             cover.QueueMapCover(covered);
-            cover.GhostFrame(host._coverGhost);
+            cover.GhostFrame(host._scene.IsPart1 ? host._part1CoverGhost : host._coverGhost);
         }
         host.Part1Ab.BeginGround();   // 땅에 깔린 기술 그림(천지파열무의 금 따위)도 유닛 사이에 깊이 차례로 — 버그 리포트 #84
         _gaugeLayerText.Clear();
