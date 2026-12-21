@@ -13,11 +13,29 @@ public static class Part1ChrAdditions
         [489] = [(19, 1000)],
     };
 
+    /// <summary>Chr → (어빌리티, 처음 레벨) 들 — 원본 인물 자료의 어빌리티 칸 레벨을 바꾼다.</summary>
+    private static readonly Dictionary<int, (int Ability, int Level)[]> Abilities = new()
+    {
+        // 62 심넬 램버트 — 어빌리티 INT(5) 처음 레벨 7 → 1(사용자 결정). INT 능력치 바탕 120 은 그대로.
+        [62] = [(5, 1)],
+    };
+
     public static Part1Chr Apply(Part1Chr chr)
     {
-        if (!Fields.TryGetValue(chr.Code, out var adds)) return chr;
-        var fields = (int[])chr.Fields.Clone();
-        foreach (var (field, value) in adds) fields[field] = value;
-        return chr with { Fields = fields };
+        if (Fields.TryGetValue(chr.Code, out var adds))
+        {
+            var fields = (int[])chr.Fields.Clone();
+            foreach (var (field, value) in adds) fields[field] = value;
+            chr = chr with { Fields = fields };
+        }
+        if (Abilities.TryGetValue(chr.Code, out var levels))
+        {
+            var list = chr.Abilities.ToArray();
+            foreach (var (ability, level) in levels)
+                for (int i = 0; i < list.Length; i++)
+                    if (list[i].Ability == ability) list[i] = (ability, level);
+            chr = chr with { Abilities = list };
+        }
+        return chr;
     }
 }
