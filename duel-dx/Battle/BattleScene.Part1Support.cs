@@ -29,10 +29,11 @@ internal sealed unsafe partial class BattleScene
         switch (attack.Id)
         {
             case 376 when t != a:                     // 희생 — 같은 편 모두 HP 가득 · 소울 150(시전자는 그대로)
+                int lost = t.MaxHp - t.Hp;
                 t.Hp = t.MaxHp;
                 t.Soul = Math.Min(t.MaxSoul, 150);
                 Popup(t, "희생", HealColor2, 12, rise: 88);
-                MarkBuffed(a, t, w);
+                MarkHealed(a, t, w, lost);
                 return true;
             case 377:                                 // 해체대법 — 대상 HP 1 · 소울 150
                 t.Hp = Math.Min(t.Hp, 1);

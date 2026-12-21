@@ -1032,6 +1032,23 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
     internal readonly HashSet<UnitState> _buffedAllies = [];
 
     /// <summary>
+    /// 회복 경험치 — 채운 HP 가 그 대상 최대 HP 의 몇 할인지에 비례해 <see cref="BuffExpPerAlly"/> 위에 더 준다(가득 채우면 +20, 사용자 요청).
+    /// 많이 회복할수록 더 받는다. 처치(파트1 같은 경험치 상대 = 20)와 맞춘 값이다.
+    /// </summary>
+    internal const int HealExpPerFullHp = 20;
+
+    /// <summary>이번 기술로 대상마다 채운 HP 의 비율(최대 HP 대비, 0~1) — <see cref="GainBuffExp"/> 가 센다.</summary>
+    private readonly Dictionary<UnitState, double> _healedShare = [];
+
+    /// <summary>같은 편을 <paramref name="healed"/> 만큼 회복했다 — 보조 경험치에 더해 회복량 경험치를 센다.</summary>
+    internal void MarkHealed(UnitState a, UnitState t, WorkData w, int healed)
+    {
+        MarkBuffed(a, t, w);
+        if (healed <= 0 || t.MaxHp <= 0 || !_buffedAllies.Contains(t)) return;
+        _healedShare[t] = Math.Min(1, _healedShare.GetValueOrDefault(t) + healed / (double)t.MaxHp);
+    }
+
+    /// <summary>
     /// 보조(종류 2·3)가 든 대상은 편을 가리지 않고(아군 버프·적 약화 모두), 회복(1·5)은 같은 편에게 든 것만 센다. 아이템(어빌리티 0)은 뺀다.
     /// 피해 기술(종류 0)이 적에게 상태이상을 함께 건 경우는 <see cref="ApplyWork"/> 가 따로 넣는다.
     /// </summary>
@@ -1046,7 +1063,9 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
     internal void GainBuffExp(UnitState a)
     {
         int n = _buffedAllies.Count;
+        int bonus = (int)Math.Round(_healedShare.Values.Sum() * HealExpPerFullHp);
         _buffedAllies.Clear();
+        _healedShare.Clear();
         if (n == 0 || !a.IsAlly || a.Data is not { } c || host._db is not { } db) return;
         // 파트1 은 경험치 · 레벨이 유닛 자료가 아니라 파트1 진행(인물 칸 18)에 쌓인다 — 전에는 여기서 CumExp 에만 더해 「EXP +10」은 떴는데
         // 상태 창 경험치도 안 늘고 어빌리티 고르기도 안 떴다(버그 리포트 #53, 셰라자드 힐 · 힐윈드). 처치 보상과 같은 길(GrantPart1Exp)로 보낸다.
@@ -1055,10 +1074,10 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
         {
             var receiver = _part1Riders.TryGetValue(a, out var rider) && rider.Alive ? rider : a;
             if (receiver.Side == 4 && receiver.ChrCode - Part1Game.ChrBase is >= 0 and < 106 && Part1.Fighter(receiver) is { } k)
-                GrantPart1Exp(receiver, a, k, BuffExpPerAlly * n, 0, $"buff {receiver.ChrCode} ({n}명)");
+                GrantPart1Exp(receiver, a, k, BuffExpPerAlly * n + bonus, 0, $"buff {receiver.ChrCode} ({n}명, 회복 +{bonus})");
             return;
         }
-        int exp = db.WithEquipExp(c, BuffExpPerAlly * n);
+        int exp = db.WithEquipExp(c, BuffExpPerAlly * n + bonus);
         a.Data = c with { Exp = c.Exp + exp, CumExp = c.CumExp + exp };
         Popup(a, $"EXP +{exp}", 0xFF90D0FF, 15);
         if (Trace)
@@ -1395,6 +1414,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
         foreach (bool _ in WaitFollowersStopped(userIndex)) yield return true;   // 걷던 부하가 다 선 뒤(감사5 L-A)
         CommitMove(a);
         _buffedAllies.Clear();
+        _healedShare.Clear();
         _soulGain = default;
         _timedCritBy = null;
         _timedAimBy = null;
@@ -2415,7 +2435,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
             // 회복은 떠오르지 않고 옛 HP 에서 새 HP 로 세어 올라간다(노랑).
             ShowNumber(t, host._db.T(159), HealColor2, rise: false, count: (before, t.Hp));
             ApplyAilments(a, t, w);
-            MarkBuffed(a, t, w);
+            MarkHealed(a, t, w, t.Hp - before);
             return;
         }
         // 격려(어빌리티 10) — 대상 SOUL 을 위력만큼 올린다(0x10091ae0). 공통 함수를 안 거쳐 19(소울 정지)도 무시하고, 최대치에서 자른다.
