@@ -207,11 +207,22 @@ internal sealed unsafe partial class BattleScene
             int rx = x + 12, ry = y + 12 + r * ItemRowH;
             if (part1Rows != null)
             {
-                // 파트1 약 — 그림 없이 이름과 개수만.
+                // 파트1 약 — 아이콘(파트1 아이템 그림 Obs 12, 사용자 요청) · 이름 · 개수.
                 var (p1, p1Count) = part1Rows[index];
                 if (host._mouse.X >= rx - 4 && host._mouse.X < rx - 4 + ItemRowW + 8 && host._mouse.Y >= ry && host._mouse.Y < ry + ItemRowH)
                     host.UiSprite(ItemRowObs, ItemRowMotion, 0, rx - 4, ry, loop: false);
-                host.UiText(p1.Name, rx + 8, ry + 4, White, 12);
+                int nameX = rx + 8;
+                if (host.UiFor(Part1Game.ObsBase + 12)?.FrameAt(p1.Icon, 0) is { W: > 0 } icon)
+                {
+                    int size = ItemRowH - 2;
+                    double sc = Math.Min(1.0, Math.Min((double)size / icon.W, (double)size / icon.H));
+                    int dw = Math.Max(1, (int)(icon.W * sc)), dh = Math.Max(1, (int)(icon.H * sc)), ix = rx + 4 + (size - dw) / 2, iy = ry + 1 + (size - dh) / 2;
+                    if (sc >= 1) host.UiSprite(Part1Game.ObsBase + 12, p1.Icon, 0, ix - icon.X, iy - icon.Y);
+                    else if (host._hiResUi) host.Hi.DrawImage(icon.Px, icon.W, icon.W, icon.H, ix, iy, dw, dh);
+                    else host.BlitScaled(icon, ix, iy, dw, dh);
+                    nameX = rx + 8 + size + 4;
+                }
+                host.UiText(p1.Name, nameX, ry + 4, White, 12);
                 string many = $"(x{p1Count})";
                 host.UiText(many, rx + ItemRowW - 6 - host.UiGetText(many, White, 12).W, ry + 4, White, 12);
                 continue;
