@@ -532,6 +532,7 @@ internal sealed unsafe partial class BattleScene
                 // 테두리 집합 — 이동(손댈 물체 칸도 걸어가 닿으니 이동 쪽) 1 · 사거리 2.
                 if (edges != null) edges[i] = (byte)(layer is RangeLayer or StandLayer ? 2 : 1);
             }
+        DrawMarchPreview(range);
         if (edges != null)
         {
             DrawRangeEdges(edges, 1, 0, MoveEdge);

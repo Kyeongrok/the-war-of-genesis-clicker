@@ -36,11 +36,9 @@ internal sealed unsafe partial class BattleScene
         return host._units.Where(Ok).OrderBy(o => Math.Abs(o.Col - u.Col) + Math.Abs(o.Row - u.Row)).FirstOrDefault();
     }
 
-    /// <summary>행군: 따라갈 아군에 가장 가까운 빈 칸(같으면 걸음이 싼 칸)까지 걷기를 걸고, 다 걸으면 <see cref="UpdateMarch"/> 가 쉰다.</summary>
-    internal void March(int index)
+    /// <summary>행군이 설 칸(칸 번호)과 따라갈 아군까지의 거리 — 따라갈 아군에 가장 가까운 빈 칸, 같으면 걸음이 싼 칸. 못 움직이면 제 칸.</summary>
+    internal (int Index, int Dist) MarchDest(UnitState u, UnitState t, MoveRange range)
     {
-        var u = host._units[index];
-        if (MarchTarget(u) is not { } t || ComputeRange(u) is not { } range) { host.Toast($"{host.UnitName(index)} 휴식"); Rest(index); return; }
         int cols = host.Cols, here = u.Row * cols + u.Col;
         int Dist(int i) => Math.Abs(i % cols - t.Col) + Math.Abs(i / cols - t.Row);
         int best = here, bestDist = Dist(here), bestCost = range.CanReach(here) ? range.Cost[here] : 0;
@@ -51,6 +49,40 @@ internal sealed unsafe partial class BattleScene
             if (d > bestDist || (d == bestDist && range.Cost[i] >= bestCost)) continue;
             best = i; bestDist = d; bestCost = range.Cost[i];
         }
+        return (best, bestDist);
+    }
+
+    private (MoveRange Shown, int Turn, int Col, int Row, int Acted, int Dest)? _marchPreview;
+
+    /// <summary>
+    /// 범위가 떠 있는 동안 행군하면 설 칸을 옅은 노랑으로(사용자 요청). 파트1 · 내 차례 인물의 범위일 때만, 제 칸이면 안 칠한다.
+    /// 범위 · 차례 · 자리 · 행동한 아군이 같으면 앞 틀의 셈을 쓴다(행군은 따로 범위를 다시 센다).
+    /// </summary>
+    internal void DrawMarchPreview(MoveRange shown)
+    {
+        if (!host._scene.IsPart1 || _rangeUnit != _turn || !IsPlayerTurn || (uint)_turn >= (uint)host._units.Length) return;
+        var u = host._units[_turn];
+        int dest;
+        if (_marchPreview is { } c && ReferenceEquals(c.Shown, shown) && c.Turn == _turn && c.Col == u.Col && c.Row == u.Row && c.Acted == _actedAllies.Count) dest = c.Dest;
+        else
+        {
+            dest = MarchTarget(u) is { } t && ComputeRange(u) is { } range ? MarchDest(u, t, range).Index : -1;
+            _marchPreview = (shown, _turn, u.Col, u.Row, _actedAllies.Count, dest);
+        }
+        if (dest < 0 || dest == u.Row * host.Cols + u.Col) return;
+        PaintCell(dest % host.Cols, dest / host.Cols, MarchLayer);
+    }
+
+    /// <summary>행군 도착 칸 — 옅은 노랑(가산).</summary>
+    internal const uint MarchLayer = 0x60581C;
+
+    /// <summary>행군: 따라갈 아군에 가장 가까운 빈 칸(같으면 걸음이 싼 칸)까지 걷기를 걸고, 다 걸으면 <see cref="UpdateMarch"/> 가 쉰다.</summary>
+    internal void March(int index)
+    {
+        var u = host._units[index];
+        if (MarchTarget(u) is not { } t || ComputeRange(u) is not { } range) { host.Toast($"{host.UnitName(index)} 휴식"); Rest(index); return; }
+        int cols = host.Cols, here = u.Row * cols + u.Col;
+        var (best, bestDist) = MarchDest(u, t, range);
         var path = best == here ? null : PathWithin(range, u.Col, u.Row, best);
         if (Trace)
             System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dueldx_trace.log"),
