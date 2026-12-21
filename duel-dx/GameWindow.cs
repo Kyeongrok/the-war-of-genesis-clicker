@@ -891,6 +891,18 @@ internal sealed unsafe partial class GameWindow : IDisposable
             case Win32.WM_IME_ENDCOMPOSITION when LegionEditScr.TextActive:
                 LegionEditScr.OnComposition("");
                 break;
+            // 파트1 전직 트리의 직업 찾기 칸 — 같은 길(사용자 요청).
+            case Win32.WM_CHAR when JobTree.SearchActive:
+                JobTree.OnChar((char)(long)wParam);
+                return IntPtr.Zero;
+            case Win32.WM_IME_STARTCOMPOSITION when JobTree.SearchActive:
+                return IntPtr.Zero;
+            case Win32.WM_IME_COMPOSITION when JobTree.SearchActive:
+                JobTree.OnComposition(Win32.CompositionString(hWnd));
+                break;
+            case Win32.WM_IME_ENDCOMPOSITION when JobTree.SearchActive:
+                JobTree.OnComposition("");
+                break;
             case Win32.WM_CHAR when CharEditScr.SearchActive:
                 CharEditScr.OnChar((char)(long)wParam);
                 return IntPtr.Zero;

@@ -217,14 +217,14 @@ internal sealed class Part1StatusPanel(GameWindow host)
     /// </summary>
     private static readonly Dictionary<string, string> StatTips = new()
     {
-        ["Str"] = "STR — 칼 · 도끼 같은 무기 공격의 세기(무기 공격력 + 10) × STR,$n창 · 활 · 둘째 손 무기 식에도 들어간다$n싸울 때는 SOUL 로 깎인다(150 이면 그대로)",
-        ["Dex"] = "DEX — 피하기 확률(DEX × 100 ÷ (상대 명중값 + DEX)) · 막기 확률$n총 · 단검 공격의 세기((DEX + SKILL) × 무게)$n싸울 때는 SOUL 로 깎인다",
-        ["Int"] = "INT — 마법 피해 · 회복 · 상태이상 거는 힘(INT²)$n싸울 때는 SOUL 로 깎인다",
-        ["Skill"] = "SKILL — 무기 공격의 세기(창 · 활 · 총 · 둘째 손 무기 식)$n싸울 때는 SOUL 로 깎인다",
+        ["Str"] = "STR — 칼 · 도끼 같은 무기 공격의 세기(무기 공격력 + 10) × STR,$n창 · 활 · 둘째 손 무기 식에도 들어간다$n싸울 때는 SOUL 이 낮을수록 약해진다(SOUL 150 이면 그대로, 0 이면 ⅓)",
+        ["Dex"] = "DEX — 피하기 확률(DEX × 100 ÷ (상대 명중값 + DEX)) · 막기 확률$n총 · 단검 공격의 세기((DEX + SKILL) × 무게)$n싸울 때는 SOUL 이 낮을수록 약해진다(SOUL 150 이면 그대로, 0 이면 ⅓)",
+        ["Int"] = "INT — 마법 피해 · 회복 · 상태이상 거는 힘(INT²)$n싸울 때는 SOUL 이 낮을수록 약해진다(SOUL 150 이면 그대로, 0 이면 ⅓)",
+        ["Skill"] = "SKILL — 무기 공격의 세기에 들어간다$n(DEX + SKILL) × 무게 · (무게 + 공격력 + 20) × SKILL 같은 식 — 무기마다 식이 다르다$n싸울 때는 SOUL 이 낮을수록 약해진다(SOUL 150 이면 그대로, 0 이면 ⅓)",
         ["Luck"] = "LUCK — 상태이상을 버티는 힘(100 − LUCK % 로 걸린다)$n처치할 때 받는 eld(LUCK × 상대 경험치 ÷ 1000)",
         ["Spd"] = "SPD — 이동력(SPD × 2 — 평지 한 칸 4, 높이 한 단 +2)",
-        ["Ac"] = "AC — 무기 · 물리 공격을 받을 때의 방어(피해 = 세기 ÷ AC)$n싸울 때는 SOUL 로 깎인다",
-        ["Mr"] = "MR — 마법 공격을 받을 때의 방어(피해 = 세기 ÷ MR)$n상태이상 · 보조 마법이 걸리는 길이에도 들어간다$n싸울 때는 SOUL 로 깎인다",
+        ["Ac"] = "AC — 무기 · 물리 공격을 받을 때의 방어(피해 = 세기 ÷ AC)$n싸울 때는 SOUL 이 낮을수록 약해진다(SOUL 150 이면 그대로, 0 이면 ⅓)",
+        ["Mr"] = "MR — 마법 공격을 받을 때의 방어(피해 = 세기 ÷ MR)$n상태이상 · 보조 마법이 걸리는 길이에도 들어간다$n싸울 때는 SOUL 이 낮을수록 약해진다(SOUL 150 이면 그대로, 0 이면 ⅓)",
         ["Wtp"] = "WTP — 차례가 오는 간격(틱) — 작을수록 자주 움직인다",
     };
 
@@ -433,8 +433,19 @@ internal sealed class Part1StatusPanel(GameWindow host)
         {
             if (_layer) host.UiSprite(faceObs, 0, 0, x + 30, y + 30);
             else host.DrawUi(faceObs, 0, 0, x + 30, y + 30, GameWindow.UiBlend.Alpha);
+            // 레벨 — 얼굴 오른아래에 작게(사용자 요청).
+            if (host.UiFor(faceObs)?.FrameAt(0, 0) is { } f)
+            {
+                string lv = $"Lv {chr.Level}";
+                int lw = host.UiGetText(lv, GameWindow.White, 9).W + 6, fr = x + 30 + f.X + f.W, fb = y + 30 + f.Y + f.H;
+                host.UiFill(fr - lw, fb - 12, lw, 12, 0xD0101828);
+                host.UiRightText(lv, fr - 3, fb - 12, 0xFFFFE080, 9);
+            }
         }
-        host.UiText(chr.Name, x + 60, y + 10, 0xFFFFE080, 13);
+        // 이름 — 길면 글자를 줄여 패널 안에 둔다(사용자 지적: 「크리스티앙 메디치」가 넘쳤다).
+        float nameSize = 13;
+        while (nameSize > 9 && host.UiGetText(chr.Name, 0xFFFFE080, nameSize).W > W - 66) nameSize -= 0.5f;
+        host.UiText(chr.Name, x + 60, y + 10 + (int)((13 - nameSize) / 2), 0xFFFFE080, nameSize);
         int affiliation = chr.Fields[6];
         host.UiText(affiliation >= 0 && affiliation < Affiliations.Length ? Affiliations[affiliation] : "", x + 60, y + 28, 0xFFB0C0D8, 11);
         _jobRow = (x + 56, y + 42, W - 62, 16);

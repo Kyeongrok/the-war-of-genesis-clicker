@@ -33,7 +33,7 @@ internal sealed class Part1JobTree(GameWindow host)
 
     private readonly List<(int X, int Y, int W, int H, Action Act)> _hits = [];
 
-    private const int StatAbilityMax = 9, NodeGap = 6, ListW = 100, DetailH = 150, ChipsH = 40, RouteH = 38, MaxSide = 7;
+    private const int StatAbilityMax = 9, NodeGap = 6, ListW = 140, RowH = 30, FaceH = 26, DetailH = 150, ChipsH = 40, RouteH = 38, MaxSide = 7;
     private const uint NodeBg = 0xFF242C52, NodeHot = 0xFF34407A, Green = 0xFF78E078, Yellow = 0xFFFFE070, Gold = 0xFFFFC840,
                        Dim = 0xFF8890B0, Line = 0xFF6070A8, Blue = 0xFFB8D0FF;
 
@@ -62,7 +62,7 @@ internal sealed class Part1JobTree(GameWindow host)
         return true;
     }
 
-    internal void Close() => _open = false;
+    internal void Close() { _open = false; _typing = false; (_search, _imeComp) = ("", ""); }
 
     /// <summary>보는 사람들 — 전투는 내 편 파트1 인물(차례인 사람이 있으면 그 사람을 고른다), 지도는 나갈 팀 · 무리 · 일행.</summary>
     private List<int> Members(out int focus)
@@ -101,8 +101,52 @@ internal sealed class Part1JobTree(GameWindow host)
         _center = Focused is { } chr && Part1Job.ById(_jobs!, chr.Fields[7]) != null ? chr.Fields[7] : 1;
     }
 
+    // ── 직업 찾기(사용자 요청: 이름 일부로 찾는 like 찾기) ──
+    // 왼쪽 찾기 칸을 누르면 글을 받는다 — 다 된 글자는 WM_CHAR, 한글 조합 중인 글자는 WM_IME_COMPOSITION(캐릭터 에디터와 같은 길).
+    // 이름(한글 · 영문)에 친 말이 들어 있는 직업을 아래에 늘어놓고, 누르거나 Enter 면 그 직업을 가운데로.
+
+    private bool _typing;
+    private string _search = "", _imeComp = "";
+    private int _pick;
+
+    /// <summary>찾기 칸이 글을 받는 중 — GameWindow 가 WM_CHAR · IME 를 이리로 보낸다.</summary>
+    internal bool SearchActive => _open && _typing;
+
+    private string Query => (_search + _imeComp).Trim();
+
+    internal void OnChar(char ch)
+    {
+        if (ch == '\b') { if (_search.Length > 0) _search = _search[..^1]; }
+        else if (ch >= ' ' && _search.Length < 16) _search += ch;
+        else return;
+        _pick = 0;
+    }
+
+    internal void OnComposition(string text) => _imeComp = text;
+
+    private List<Part1Job> Found()
+    {
+        string q = Query;
+        if (q.Length == 0 || _jobs == null) return [];
+        return [.. _jobs.Where(j => j.Firsts.Any(f => f.A > 0) || j.Id == 1)
+                        .Where(j => j.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || j.EnglishName.Contains(q, StringComparison.OrdinalIgnoreCase))
+                        .GroupBy(j => j.Name).Select(g => g.First())
+                        .OrderBy(j => !j.Name.StartsWith(q, StringComparison.OrdinalIgnoreCase)).ThenBy(j => j.Name.Length).ThenBy(j => j.Id)];
+    }
+
+    private void PickFound(Part1Job job) { _center = job.Id; _typing = false; }
+
     internal void OnKey(int key)
     {
+        if (_typing)
+        {
+            var found = Found();
+            if (key == Win32.VK_ESCAPE) { if (Query.Length > 0) (_search, _imeComp, _pick) = ("", "", 0); else _typing = false; }
+            else if (key == Win32.VK_RETURN && found.Count > 0) PickFound(found[Math.Clamp(_pick, 0, found.Count - 1)]);
+            else if (key == Win32.VK_DOWN && found.Count > 0) _pick = (_pick + 1) % found.Count;
+            else if (key == Win32.VK_UP && found.Count > 0) _pick = (_pick - 1 + found.Count) % found.Count;
+            return;   // 글을 치는 동안은 T · 화살표 같은 다른 키를 안 받는다
+        }
         if (key == Win32.VK_ESCAPE || host._keys.ActionFor(key) == KeyAction.JobTree) Close();
         else if (key is Win32.VK_LEFT or Win32.VK_UP) Select(_member - 1);
         else if (key is Win32.VK_RIGHT or Win32.VK_DOWN or Win32.VK_TAB) Select(_member + 1);
@@ -113,6 +157,7 @@ internal sealed class Part1JobTree(GameWindow host)
     internal bool OnClick(int bx, int by)
     {
         if (!_open) return false;
+        _typing = false;   // 다른 데를 누르면 글 받기를 멈춘다(찾기 칸을 누르면 다시 켜진다)
         foreach (var (x, y, w, h, act) in _hits)
             if (bx >= x && bx < x + w && by >= y && by < y + h) { act(); return true; }
         var (wx, wy, ww, wh) = Window();
@@ -314,6 +359,49 @@ internal sealed class Part1JobTree(GameWindow host)
 
     private bool Hot(int x, int y, int w, int h) => host._mouse.X >= x && host._mouse.X < x + w && host._mouse.Y >= y && host._mouse.Y < y + h;
 
+    private void Face(SpriteFrame f, int x, int y, int w, int h)
+    {
+        if (f.W == 0 || f.H == 0) return;
+        if (!host._hiResUi) { host.BlitScaled(f, x, y, w, h); return; }
+        double scale = Math.Min((double)w / f.W, (double)h / f.H);
+        int dw = Math.Max(1, (int)(f.W * scale)), dh = Math.Max(1, (int)(f.H * scale));
+        host.Hi.DrawImage(f.Px, f.W, f.W, f.H, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+    }
+
+    /// <summary>직업 찾기 칸과 결과 — (x, top) 에서 bottom 까지.</summary>
+    private void DrawSearch(int x, int top, int bottom)
+    {
+        host.UiText("직업 찾기", x + 4, top, Dim, 10);
+        int by = top + 15, bh = 20;
+        host.UiFill(x, by, ListW, bh, _typing ? 0xFF203060 : 0xFF161C3A);
+        host.UiStroke(x, by, ListW, bh, _typing ? 0xFFFFE080 : Line);
+        int tx = x + 5;
+        if (_search.Length > 0) { host.UiText(_search, tx, by + 3, GameWindow.White, 11); tx += TextW(_search, 11); }
+        if (_imeComp.Length > 0)
+        {
+            int cw = TextW(_imeComp, 11);
+            host.UiText(_imeComp, tx, by + 3, GameWindow.White, 11);
+            host.UiFill(tx, by + bh - 4, cw, 1, GameWindow.White);
+            tx += cw;
+        }
+        if (_typing && (Environment.TickCount64 / 500) % 2 == 0) host.UiFill(tx + 1, by + 4, 1, bh - 8, GameWindow.White);
+        if (!_typing && Query.Length == 0) host.UiText("눌러서 이름 치기", x + 5, by + 4, 0xFF5A6A8A, 10);
+        _hits.Add((x, by, ListW, bh, () => { _typing = true; }));
+
+        var found = Found();
+        int ry = by + bh + 4;
+        if (Query.Length > 0 && found.Count == 0) host.UiText("없음", x + 5, ry + 2, Dim, 10);
+        for (int i = 0; i < found.Count && ry + 18 <= bottom; i++, ry += 18)
+        {
+            var job = found[i];
+            bool on = _typing && i == _pick || Hot(x, ry, ListW, 17);
+            if (job.Id == _center) host.UiFill(x, ry, ListW, 17, 0xFF2A4A8A);
+            else if (on) host.UiFill(x, ry, ListW, 17, 0x60A090E0);
+            host.UiText(job.Name, x + 5, ry + 2, job.Id == _center ? Gold : GameWindow.White, 10);
+            _hits.Add((x, ry, ListW, 17, () => PickFound(job)));
+        }
+    }
+
     private int TextW(string text, float size) => host.UiGetText(text, GameWindow.White, size).W;
 
     private string AbilityName(int id) => Part1Ability.ById(_abilities!, id)?.Name ?? $"#{id}";
@@ -378,18 +466,30 @@ internal sealed class Part1JobTree(GameWindow host)
 
         // 왼쪽 — 사람 목록.
         host.UiText("인물  ←/→", x + 10, y + 8, Dim, 10);
+        // 찾기 칸 자리 — 사람 목록 아래, 결과는 그 밑으로 창 바닥까지.
+        int listBottom = y + H - 30 - 120;
+        int shown = 0;
         for (int i = 0; i < _members.Count; i++)
         {
-            int ry = y + 24 + i * 20;
-            if (ry + 20 > y + H - 30) break;
+            int ry = y + 24 + i * RowH;
+            if (ry + RowH > listBottom) break;
+            shown = i + 1;
             var c = Chr(_members[i]);
-            bool hot = Hot(x + 6, ry, ListW, 19);
-            if (i == _member) host.UiFill(x + 6, ry, ListW, 19, 0xFF2A4A8A);
-            else if (hot) host.UiFill(x + 6, ry, ListW, 19, 0x60A090E0);
-            host.UiText(c?.Name ?? $"#{_members[i]}", x + 12, ry + 3, i == _member ? Gold : GameWindow.White, 11);
+            bool hot = Hot(x + 6, ry, ListW, RowH - 1);
+            if (i == _member) host.UiFill(x + 6, ry, ListW, RowH - 1, 0xFF2A4A8A);
+            else if (hot) host.UiFill(x + 6, ry, ListW, RowH - 1, 0x60A090E0);
+            // 얼굴(사용자 요청: 이름만 있으면 눈에 안 들어온다).
+            if (c != null && host.Part1.FaceObs(c) is > 0 and var faceObs && host.UiFor(faceObs)?.FrameAt(0, 0) is { } face) Face(face, x + 8, ry + 1, FaceH, FaceH);
+            host.UiStroke(x + 8, ry + 1, FaceH, FaceH, Line);
+            string name = c?.Name ?? $"#{_members[i]}";
+            float size = 11;
+            while (size > 8 && TextW(name, size) > ListW - FaceH - 10) size -= 0.5f;
+            host.UiText(name, x + 8 + FaceH + 5, ry + 3, i == _member ? Gold : GameWindow.White, size);
+            if (c != null) host.UiText($"Lv {c.Level}  {Job(c.Fields[7])?.Name}", x + 8 + FaceH + 5, ry + 16, Dim, 8);
             int index = i;
-            _hits.Add((x + 6, ry, ListW, 19, () => Select(index)));
+            _hits.Add((x + 6, ry, ListW, RowH - 1, () => Select(index)));
         }
+        DrawSearch(x + 6, y + 24 + shown * RowH + 8, y + H - 12);
 
         // 가운데 · 양옆 자리.
         int areaX = x + ListW + 16, areaR = x + W - 10, areaY = y + 10, areaB = y + H - DetailH - ChipsH - RouteH - 32;
@@ -609,7 +709,7 @@ internal sealed class Part1JobTree(GameWindow host)
 
         int tx = x + half + 8;
         host.UiFill(x + half, y + 6, 1, h - 12, Line);
-        host.UiText("배울 수 있는 어빌리티  (지금/최대)", tx, y + 6, Gold, 11);
+        host.UiText("배울 수 있는 어빌리티", tx, y + 6, Gold, 11);
         var teach = job.Abilities.Where(a => a.Ability > 0).GroupBy(a => a.Ability).Select(g => (Ability: g.Key, Max: g.Max(a => a.Level))).ToList();
         // 원본 직업은 14칸(두 줄 × 7)이지만 리메이크가 20칸까지 더하므로(Part1JobAdditions) 넘치면 세 줄로 나눈다.
         int rows = (h - 30) / 16, cols = Math.Max(2, (teach.Count + rows - 1) / Math.Max(1, rows)), colW = (x + w - tx - 4) / cols;
