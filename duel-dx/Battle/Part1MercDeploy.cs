@@ -41,7 +41,7 @@ internal sealed class Part1MercDeploy(GameWindow host)
 
     internal bool Open => Leader != null;
 
-    internal const int PanelW = BattleScene.DeployW, CellW = 48, CellH = 34, RowH = 22;
+    internal const int PanelW = BattleScene.DeployW, CellW = 52, CellH = 42, RowH = 24;
 
     /// <summary>판을 새로 세울 때 — 다른 전투면 고른 것을 지운다(RESTART 는 같은 전투라 남긴다).</summary>
     internal void Reset(int sceneId)
@@ -339,9 +339,13 @@ internal sealed class Part1MercDeploy(GameWindow host)
         host.UiFill(x, y, PanelW, 26, StatusScreen.HeadBg);
         string Name(int chr) => db.Character(chr) is { } c ? db.T(c.NameId) : $"Chr {chr}";
         var s = SlotsOf(leader.ChrCode);
-        host.UiText($"용병 배치 — {Name(leader.ChrCode)}", x + 10, y + 4, White);
         int mine = s.Count(c => c > 0);
         string count = $"{mine}/8";
+        // 제목이 길면(프랑소와즈 사강) 글자를 줄여 오른쪽 「n/8」과 겹치지 않게.
+        string title = $"용병 배치 — {Name(leader.ChrCode)}";
+        float titleSize = 13;
+        while (titleSize > 9 && host.UiGetText(title, White, titleSize).W > PanelW - 30 - host.UiGetText(count, White).W) titleSize -= 0.5f;
+        host.UiText(title, x + 10, y + 4 + (int)((13 - titleSize) / 2), White, titleSize);
         host.UiText(count, x + PanelW - 12 - host.UiGetText(count, White).W, y + 4, mine == 8 ? 0xFFFFE070 : White);
 
         int gx0 = x + (PanelW - 3 * CellW) / 2;
@@ -352,6 +356,8 @@ internal sealed class Part1MercDeploy(GameWindow host)
                 int cx = gx0 + gx * CellW, cy = y + GridTop + gy * CellH;
                 host.UiFill(cx + 1, cy + 1, CellW - 2, CellH - 2, i == Center ? 0xFF3A3020 : s[i] > 0 ? 0xFF1E3E6A : StatusScreen.BoxBg);
                 host.UiStroke(cx + 1, cy + 1, CellW - 2, CellH - 2, i == Slot ? GamePad.FocusColor : StatusScreen.BoxLine);
+                // 용병 칸은 그 용병의 전투 그림(사용자 요청: 이름만으로는 안 들어온다).
+                if (i != Center && s[i] > 0 && Fit(s[i], cx + 3, cy + 3, CellW - 6, CellH - 6)) continue;
                 string label = i == Center ? "대장" : s[i] > 0 ? Short(Name(s[i])) : "·";
                 uint ink = i == Center ? 0xFFFFE070 : s[i] > 0 ? White : DimGray;
                 var (_, tw, th) = host.UiGetText(label, ink, 11);
@@ -370,10 +376,11 @@ internal sealed class Part1MercDeploy(GameWindow host)
             int ry = y + ListTop + r * RowH;
             if (pad && r == ListFocus) host.UiStroke(x + 4, ry - 1, PanelW - 8, RowH - 2, GamePad.FocusColor);
             uint ink = left > 0 ? White : DimGray;
-            host.UiText(Name(chr), x + 12, ry + 2, ink);
+            Fit(chr, x + 8, ry, 22, RowH - 2);
+            host.UiText(Name(chr), x + 34, ry + 2, ink);
             int here = CountOf(leader, chr);
             string hs = $"×{here}";
-            host.UiText(hs, x + 90, ry + 2, here > 0 ? 0xFF80D0FF : DimGray);
+            host.UiText(hs, x + 100, ry + 2, here > 0 ? 0xFF80D0FF : DimGray);
             string n = $"{left}/{total}";
             host.UiText(n, x + MinusX - 4 - host.UiGetText(n, ink).W, ry + 2, ink);
             Button(x + MinusX, ry, PmW, RowH - 4, "−", here > 0);
@@ -392,6 +399,19 @@ internal sealed class Part1MercDeploy(GameWindow host)
             var (_, tw, th) = host.UiGetText(text, fg);
             host.UiText(text, bx + (bw - tw) / 2, by2 + (bh - th) / 2, fg);
         }
+    }
+
+    /// <summary>파트1 용병의 전투 그림(서 있는 모션)을 (x, y, w, h) 칸 안에 맞춰 — 그릴 그림이 없으면 false.</summary>
+    private bool Fit(int chrCode, int x, int y, int w, int h)
+    {
+        if (Part1Chr.Load(chrCode - Part1Game.ChrBase) is not { SpriteId: > 0 } chr) return false;
+        int tick = (int)(host._lastTime * GameWindow.TicksPerSecond);
+        if (host.UiFor(Part1Game.ObsBase + chr.SpriteId)?.FrameAt(2, tick) is not { W: > 0, H: > 0 } f) return false;
+        double scale = Math.Min(1.0, Math.Min((double)w / f.W, (double)h / f.H));
+        int dw = Math.Max(1, (int)(f.W * scale)), dh = Math.Max(1, (int)(f.H * scale));
+        if (!host._hiResUi) host.BlitScaled(f, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+        else host.Hi.DrawImage(f.Px, f.W, f.W, f.H, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+        return true;
     }
 
     private static string Short(string name) => name.Length <= 4 ? name : name[..4];
