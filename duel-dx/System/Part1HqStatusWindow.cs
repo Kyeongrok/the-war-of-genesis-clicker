@@ -216,7 +216,19 @@ internal sealed class Part1HqStatusWindow(GameWindow host, Part1ChapterScreen ma
             if (art.Chr(code) is not { } chr) continue;
             int rx = wx + MercX, ry = wy + MercY + MercRowTop + r * MercRowH;
             int tick = (int)(host._lastTime * GameWindow.TicksPerSecond);
-            if (chr.SpriteId > 0) art.Blit(art.Motion(chr.SpriteId, 2, tick), rx + 25, ry + 70);
+            if (chr.SpriteId > 0 && art.Motion(chr.SpriteId, 2, tick) is { } pic)
+            {
+                // 그림 칸(이름 · 능력치 왼쪽 52 × 줄 높이) — 사람은 발을 (25, 70)에 그대로, 칸을 넘는 큰 탑승물(썬더볼트 따위)은 줄여서 칸 가운데에(사용자 보고: 창 밖까지 넘쳤다).
+                const int boxL = 3, boxR = 53, boxT = 2;
+                int boxB = MercRowH - 2;
+                if (25 + pic.X >= boxL && 25 + pic.X + pic.W <= boxR && 70 + pic.Y >= boxT && 70 + pic.Y + pic.H <= boxB) art.Blit(pic, rx + 25, ry + 70);
+                else
+                {
+                    double scale = Math.Min(1, Math.Min((boxR - boxL) / (double)pic.W, (boxB - boxT) / (double)pic.H));
+                    double cx = rx + (boxL + boxR) / 2.0, cy = ry + (boxT + boxB) / 2.0;
+                    art.BlitScaled(pic, (int)Math.Round(cx - (pic.X + pic.W / 2.0) * scale), (int)Math.Round(cy - (pic.Y + pic.H / 2.0) * scale), scale);
+                }
+            }
             art.Text(chr.Name, rx + 55, ry + 6, 0xFFC8FF96, 13);
             art.TextRight($"{count}", rx + 160, ry + 6, 0xFFFF96C8, 13);
             (string Label, int Value, int Col, int Row)[] stats =

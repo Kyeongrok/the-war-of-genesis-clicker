@@ -1071,37 +1071,98 @@ internal sealed unsafe partial class StatusScreen(GameWindow host)
         areaY = Math.Max(areaY, host._camY);
         areaW = right - areaX;
         areaH = bottom - areaY;
-        // 네모보다 긴 줄은 낱말 사이에서 접는다 — 원본 글은 640 화면에 맞춰 줄을 바꿔 두었지만, 뒤에 붙이는 효과 · 범위 글은 한 줄이 길다.
-        int maxLine = Math.Max(120, areaW - 2 - 56);
-        var lines = new List<string>();
-        foreach (string whole in text.Replace("$N", "$n").Replace("$p", "$n").Replace("$P", "$n").Split("$n"))
+        // 설명 창 꼴(사용자 요청 — 여백이 너무 많고 제목 · 내용 · 설명이 안 갈렸다): 첫 줄은 제목(노랑), 그 아래 선,
+        // 빈 줄 앞까지는 내용(흰색), 빈 줄 뒤는 덧붙인 설명(하늘색, 위에 선). 왼쪽 맞춤 · 여백 12. 너무 길면 한 줄씩 천천히 굴린다.
+        const int pad = 12, lh = 16, titleH = 20, gap = 9;
+        int maxLine = Math.Clamp(areaW - 2 - pad * 2, 120, 420);
+        var lines = new List<(string Text, int Part)>();   // Part 0 제목 · 1 내용 · 2 덧붙임
+        int part = 0;
+        foreach (string whole in text.Replace("$N", "$n").Replace("$p", "$n").Replace("$P", "$n").Replace("\n", "$n").Split("$n"))
         {
-            string rest = whole;
-            while (host.UiGetText(rest, StatusWhite, StatusFont).W > maxLine)
-            {
-                // 들어가는 가장 긴 앞부분 — 빈칸에서 끊고, 빈칸이 없으면 글자에서 끊는다.
-                int cut = rest.Length - 1;
-                while (cut > 1 && host.UiGetText(rest[..cut], StatusWhite, StatusFont).W > maxLine) cut--;
-                int space = rest.LastIndexOf(' ', cut - 1, cut);
-                if (space > 0) cut = space;
-                lines.Add(rest[..cut].TrimEnd());
-                rest = rest[cut..].TrimStart();
-            }
-            lines.Add(rest);
+            if (part == 0 && lines.Count == 0 && whole.Trim().Length == 0) continue;
+            if (whole.Trim().Length == 0) { if (part == 1 && lines.Count > 1) part = 2; continue; }
+            float size = part == 0 ? 13f : StatusFont;
+            foreach (string l in Wrap(whole, maxLine, size)) lines.Add((l, part));
+            if (part == 0) part = 1;
         }
+        if (lines.Count == 0) return;
+        // 첫 줄이 제목 같지 않으면(한 줄에 안 들어가 접혔거나 길다 — 어빌리티 설명은 첫 줄부터 내용이다) 제목 없이 모두 내용으로.
+        bool titled = lines.Count > 1 && lines[1].Part != 0 && lines[0].Text.Length <= 28;
+        if (!titled)
+        {
+            lines = [.. lines.Select(l => (l.Text, l.Part == 0 ? 1 : l.Part))];
+            lines.Insert(0, ("", 0));
+        }
+        // 제목만 한 줄이고 몸이 없으면(짧은 알림) 제목 꼴만.
         int tw = 0;
-        const int lh = 16;
-        foreach (string line in lines) tw = Math.Max(tw, host.UiGetText(line, StatusWhite, StatusFont).W);
-        int th = lh * lines.Count;
-        int w = tw + 56, h = th + 56;
+        foreach (var (l, p) in lines) tw = Math.Max(tw, host.UiGetText(l, StatusWhite, p == 0 ? 13f : StatusFont).W);
+        var body = lines.Skip(1).ToList();
+        bool hasDetail = body.Any(l => l.Part == 2);
+        int bodyH = body.Count * lh + (hasDetail ? gap : 0);
+        int maxBodyH = Math.Max(lh * 3, Math.Min(areaH - 2 - pad * 2 - titleH - gap, 260));
+        int shownRows = body.Count, first = 0;
+        if (bodyH > maxBodyH)
+        {
+            // 넘치면 보이는 줄 수만큼 — 1.5초 멈췄다가 1.2초마다 한 줄씩 내려가고, 끝에서 2초 쉬고 처음으로(새 UI 층은 글을 잘라 그릴 수 없어 줄 단위로 굴린다).
+            shownRows = Math.Max(1, (maxBodyH - (hasDetail ? gap : 0)) / lh);
+            if (!ReferenceEquals(text, _tipScrollText) && text != _tipScrollText) { _tipScrollText = text; _tipScrollSince = host._lastTime; }
+            int extra = body.Count - shownRows;
+            double cycle = 1.5 + extra * 1.2 + 2.0, t = (host._lastTime - _tipScrollSince) % cycle;
+            first = t < 1.5 ? 0 : Math.Min(extra, (int)((t - 1.5) / 1.2) + 1);
+            bodyH = shownRows * lh + (hasDetail ? gap : 0);
+        }
+        int head = titled ? titleH + gap : 0;
+        int w = tw + pad * 2, h = pad * 2 + (titled ? titleH : 0) + (body.Count > 0 ? (titled ? gap : 0) + bodyH : -4);
         int x = Math.Clamp(mx + 16, areaX + 1, Math.Max(areaX + 1, areaX + areaW - 1 - w));
         int y = Math.Clamp(my + 16, areaY + 1, Math.Max(areaY + 1, areaY + areaH - 1 - h));
         host.UiFrame(x, y, w, h);
-        for (int i = 0; i < lines.Count; i++)
+        int ly = y + pad;
+        if (titled)
         {
-            var (_, lw, _) = host.UiGetText(lines[i], StatusWhite, StatusFont);
-            host.UiText(lines[i], x + (w - lw) / 2, y + (h - th) / 2 + i * lh, StatusWhite, StatusFont);
+            host.UiText(lines[0].Text, x + pad, y + pad, 0xFFFFE070, 13f);
+            if (body.Count == 0) return;
+            ly = y + pad + titleH + 2;
+            host.UiFill(x + pad, ly, w - pad * 2, 1, 0x80C0C8E0);
+            ly += gap - 2;
         }
+        int prevPart = 1;
+        for (int i = first; i < body.Count && i < first + shownRows; i++)
+        {
+            var (l, p) = body[i];
+            if (p == 2 && prevPart == 1) { host.UiFill(x + pad, ly + gap / 2 - 1, w - pad * 2, 1, 0x50C0C8E0); ly += gap; }
+            if (p == 2 && i == first && first > 0) ly += gap;   // 굴려 내용 줄이 다 지나갔으면 선 자리만큼 비운다
+            prevPart = p;
+            host.UiText(l, x + pad, ly, p == 2 ? 0xFFA8D8FF : StatusWhite, StatusFont);
+            ly += lh;
+        }
+        if (shownRows < body.Count)
+        {
+            // 더 있음 표시 — 오른쪽 아래 작은 화살표(위 · 아래).
+            if (first > 0) host.UiText("▲", x + w - pad - 8, y + pad + head, 0xA0C0C8E0, 9f);
+            if (first + shownRows < body.Count) host.UiText("▼", x + w - pad - 8, y + h - pad - 10, 0xA0C0C8E0, 9f);
+        }
+    }
+
+    /// <summary>설명 창이 굴리는 글과 그 글이 처음 뜬 때 — 다른 글로 바뀌면 처음부터 굴린다.</summary>
+    private string? _tipScrollText;
+    private double _tipScrollSince;
+
+    /// <summary>폭보다 긴 줄을 낱말 사이에서 접는다(빈칸이 없으면 글자에서) — 원본 글은 640 화면에 맞춰 줄을 바꿔 두었지만 뒤에 붙이는 효과 · 범위 글은 한 줄이 길다.</summary>
+    private List<string> Wrap(string whole, int maxLine, float size)
+    {
+        var lines = new List<string>();
+        string rest = whole;
+        while (host.UiGetText(rest, StatusWhite, size).W > maxLine)
+        {
+            int cut = rest.Length - 1;
+            while (cut > 1 && host.UiGetText(rest[..cut], StatusWhite, size).W > maxLine) cut--;
+            int space = rest.LastIndexOf(' ', cut - 1, cut);
+            if (space > 0) cut = space;
+            lines.Add(rest[..cut].TrimEnd());
+            rest = rest[cut..].TrimStart();
+        }
+        lines.Add(rest);
+        return lines;
     }
 
     /// <summary>원본 설명 서식(<c>sprintf</c>)의 첫 <c>%d</c> 에 값을 넣는다 — 상태이상 설명이 남은 값을 이렇게 받는다.</summary>

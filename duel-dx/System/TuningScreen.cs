@@ -80,7 +80,7 @@ internal sealed unsafe class TuningScreen(GameWindow host)
     internal int _tuningTab = int.TryParse(Environment.GetEnvironmentVariable("DUELDX_TUNING"), out int startTab) ? Math.Clamp(startTab, 0, TabNames.Length - 1) : 0;
     // 탭 너비 80 — 일곱째 탭(가독성 향상)이 늘어 92 로는 창(600) 오른쪽을 넘었다(끝 탭 오른쪽 12 + 6 × 84 + 80 = 596).
     internal const int TabY = 30, TabH = 24, TabW = 80;
-    internal static readonly string[] TabNames = ["일반", "밸런스", "스토리", "편의성", "실험", "엔딩 영상", "가독성 향상"];
+    internal static readonly string[] TabNames = ["일반", "밸런스", "대사", "편의성", "실험", "엔딩 영상", "가독성 향상"];
     internal const int TabGeneral = 0, TabBalance = 1, TabStory = 2, TabComfort = 3, TabLab = 4, TabMovie = 5, TabReadable = 6;
 
     /// <summary>스토리 탭 — 「대사 사이 멈춤」 고르기 단추들의 자리(창 기준).</summary>
@@ -226,6 +226,11 @@ internal sealed unsafe class TuningScreen(GameWindow host)
     internal (string Label, string Note, int Command, bool On)[] TuningChecks(int tab) => tab == TabStory ?
     [
         // 스토리 탭 — 대사 사이 멈춤 아래(StoryCheckY). 일반 탭에 두면 소울 기여도 상자와 겹쳤다.
+        // 대사 넘기기 — 편의성 탭에서 옮겼다(사용자 요청: 「스토리」 탭을 「대사」로 바꾸고 대사 설정을 모은다).
+        ("대사 중 우클릭으로 건너뛰기", "끄면 우클릭이 장면을 넘기지 않는다 · Esc 는 그대로", MenuRightClickSkipsTalk, host._rightClickSkipsTalk),
+        ("파트1 대사는 눌러서 넘기기", "켜면 저절로 넘어가지 않고 누를 때까지 기다린다", MenuPart1TalkWaits, host._part1TalkWaits),
+        ("파트2 대사는 눌러서 넘기기", "켜면 저절로 넘어가지 않고 누를 때까지 기다린다", MenuTalkWaits, host._talkWaits),
+        ("대사 첫 클릭은 글 채우기", "끄면 원본처럼 첫 클릭에 바로 넘어간다", MenuTalkClickFills, host._talkClickFills),
         // 파트1 세이브 이스터에그(원본은 파트1 세이브를 보고 켠다 — MosesEasterEggs.cs). 모세스를 열 때 깃발을 세운다.
         ("카오스 큐브 · 나야트레이", "샤이닝 스타 메일 → 블랙 레이븐 다리엘에서 합류", MenuEggChaosCube, host._eggChaosCube),
         ("알 수 없는 지도", "의혹 — 파치나의 동굴 전투가 열린다", MenuEggUnknownMap, host._eggUnknownMap),
@@ -249,6 +254,8 @@ internal sealed unsafe class TuningScreen(GameWindow host)
         // 실험 탭 — 아직 다듬는 중인 것. 기본은 모두 끔.
         ("새 UI (또렷한 글자)", "설정 창을 화면 해상도로 그린다 · 끄면 이전 UI", MenuHiResUi, host._hiResUi),
         ("고해상도 모세스", host.HiBack.StatusLine, MenuHiResMoses, host._hiResMoses),
+        // 편의성 탭에서 옮겼다(사용자 요청).
+        ("익명 전투 통계 보내기", "쓴 어빌리티 · 피해 · 조작 방식 — 이름·세이브는 안 보낸다", MenuSendStats, host._sendStats),
     ] : tab == TabComfort ?
     [
         ("조작 안내 글 보이기", "화면 아래에 지금 할 수 있는 조작을 알려 준다", MenuHints, host._showHints),
@@ -265,11 +272,6 @@ internal sealed unsafe class TuningScreen(GameWindow host)
         ("적 행동 중 클릭으로 건너뛰기", "모션·이펙트를 건너뛰고 결과만 보인다", MenuSkipEnemy, host._skipEnemyAction),
         ("기술 영상 보기", "헬 카이트·진무 천지파열 같은 기술의 영상(원본 폴더에서 튼다)", MenuSkillMovies, host._skillMovies),
         ("전직할 때 EXP 없애기", "원본처럼 전직하면 쌓인 EXP 를 지운다 · 끄면 남긴다", MenuKeepJobExp, host._dropJobExp),
-        ("대사 중 우클릭으로 건너뛰기", "끄면 우클릭이 장면을 넘기지 않는다 · Esc 는 그대로", MenuRightClickSkipsTalk, host._rightClickSkipsTalk),
-        ("파트1 대사는 눌러서 넘기기", "켜면 저절로 넘어가지 않고 누를 때까지 기다린다", MenuPart1TalkWaits, host._part1TalkWaits),
-        ("파트2 대사는 눌러서 넘기기", "켜면 저절로 넘어가지 않고 누를 때까지 기다린다", MenuTalkWaits, host._talkWaits),
-        ("대사 첫 클릭은 글 채우기", "끄면 원본처럼 첫 클릭에 바로 넘어간다", MenuTalkClickFills, host._talkClickFills),
-        ("익명 전투 통계 보내기", "쓴 어빌리티 · 피해 · 조작 방식 — 이름·세이브는 안 보낸다", MenuSendStats, host._sendStats),
     ] : tab == TabBalance ?
     [
         // 밸런스 탭 — 전투의 세기를 바꾸는 것: 타이밍 어택 · 타이밍 명중(사용자 요청 menu-65)과 어빌리티 · 체질 자료를 고쳐 쓰는 개편(menu-64).
