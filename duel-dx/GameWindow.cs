@@ -1103,6 +1103,7 @@ internal sealed unsafe partial class GameWindow : IDisposable
         if (_partyTable is { _open: true }) { PartyTable.OnKey(key); return; }   // 파트1 일행 한눈에
         if (ItemBookScr._open) { ItemBookScr.OnKey(key); return; }
         if (CharEditScr._open) { CharEditScr.OnKey(key); return; }
+        if (Sys.OnConfirmKey(key)) return;   // 확인 창(예 · 아니오) — 초점 단추를 Enter · Space 로
         if (TuningScr._tuningOpen) { TuningScr.OnTuningKey(key); return; }
         if (Btl._deployOpen && (key == Win32.VK_RETURN || key == Win32.VK_ESCAPE)) { Btl.OnDeployKey(key); return; }
         if (_keysOpen) { OnKeysKey(key); return; }
