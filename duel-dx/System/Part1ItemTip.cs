@@ -97,8 +97,8 @@ internal static class Part1ItemTip
                     break;
             }
         }
-        if (item.Type is 20 or 24 or 25) effects.Add("전투 중 ITEM 으로 쓴다(차례가 끝난다)");
-        else if (item.Type == 18) effects.Add("1회용");
+        // 소모품의 「전투 중 ITEM 으로 쓴다(차례가 끝난다)」는 뺐다 — 군더더기라는 사용자 요청. 효과 줄(「컨디션 이상 치료」)만 남긴다.
+        if (item.Type == 18) effects.Add("1회용");
 
         if (stats.Count + bonus.Count + effects.Count > 0) lines.Add("");
         if (stats.Count > 0) lines.Add(string.Join(" · ", stats));
