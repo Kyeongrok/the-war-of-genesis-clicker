@@ -261,7 +261,7 @@ internal sealed unsafe partial class GameWindow
     }
 
     /// <summary>모드·격자·체력바를 바꾸면 바로 적어 다음에 켤 때도 그대로 두게 한다.</summary>
-    internal void SaveSettings() => UserSettings.Save(new UserSettings(_allyAi, _showGrid, _showGauges, _zoomPercent, _viewW, _viewH, _showHints, Btl._showLevelUp, _dropJobExp, _showStatusBar, _gameSpeed, _talkPauseSeconds, _showSceneTag, _showChestContents, _fullSoulAtStart, Btl._difficulty, TuningScr._soulWeight, Sys._bgmVolume, Sys._seVolume, Sys._bgmOn, _talkClickFills, _skipEnemyAction, _sendStats, _statsAskedAt, _planetMarks, _skillMovies, _timedHit, _fullscreen, _battleZoomPercent, _bubbleScalePercent, _hiResUi, _highlightChests, _tachyrionRework, _fontScalePercent, _timedAim, _hiResMoses, _miniMap?.Folded ?? UserSettings.Current.MiniMapFolded, BattleScene.Part1Difficulty, _part1TurnVoice, _part1TurnOutline, _part1TutorialSave, _part1ChestRollAtStart, _eggChaosCube, _eggUnknownMap, _eggUnknownSeed, _quietFoeCamera, TuningScr._voiceVolume, _rightClickSkipsTalk, _part1TalkWaits, _openingMovie, TuningScr._talkVoiceVolume, _coverGhost, _mosesWarpMovie, _part1RouteMarks, _turnRegenNumbers, _brightCellFill, _rangeEdges, _part1FieldMarks, _temperatureDisplay, _talkWaits, _part1TurnButtons, TextRaster.Override ?? "", _part1PrivateerDays, _part1CoverGhost, _part1MoveCandidates, _part1AskEndTurn, _quickCast));
+    internal void SaveSettings() => UserSettings.Save(new UserSettings(_allyAi, _showGrid, _showGauges, _zoomPercent, _viewW, _viewH, _showHints, Btl._showLevelUp, _dropJobExp, _showStatusBar, _gameSpeed, _talkPauseSeconds, _showSceneTag, _showChestContents, _fullSoulAtStart, Btl._difficulty, TuningScr._soulWeight, Sys._bgmVolume, Sys._seVolume, Sys._bgmOn, _talkClickFills, _skipEnemyAction, _sendStats, _statsAskedAt, _planetMarks, _skillMovies, _timedHit, _fullscreen, _battleZoomPercent, _bubbleScalePercent, _hiResUi, _highlightChests, _tachyrionRework, _fontScalePercent, _timedAim, _hiResMoses, _miniMap?.Folded ?? UserSettings.Current.MiniMapFolded, BattleScene.Part1Difficulty, _part1TurnVoice, _part1TurnOutline, _part1TutorialSave, _part1ChestRollAtStart, _eggChaosCube, _eggUnknownMap, _eggUnknownSeed, _quietFoeCamera, TuningScr._voiceVolume, _rightClickSkipsTalk, _part1TalkWaits, _openingMovie, TuningScr._talkVoiceVolume, _coverGhost, _mosesWarpMovie, _part1RouteMarks, _turnRegenNumbers, _brightCellFill, _rangeEdges, _part1FieldMarks, _temperatureDisplay, _talkWaits, _part1TurnButtons, TextRaster.Override ?? "", _part1PrivateerDays, _part1CoverGhost, _part1MoveCandidates, _part1AskEndTurn, _quickCast, _part1ButtonsAt?.X ?? -1, _part1ButtonsAt?.Y ?? -1));
 
     /// <summary>항행의 행성 고르기에서 전투·필드 장소가 있는 행성을 표시하나 — 모드 > 편의성(기본 켬, 원본에 없다).</summary>
     internal bool _planetMarks = UserSettings.Current.PlanetMarks;
@@ -437,6 +437,9 @@ internal sealed unsafe partial class GameWindow
 
     /// <summary>빠른 주문 시전 — 마법을 쓰기 전 시전 동작 · 마법진을 두 배로(모드 > 편의성, 원본에 없음, 사용자 요청, 기본 끔).</summary>
     internal bool _quickCast = UserSettings.Current.QuickCast;
+
+    /// <summary>파트1 지도 단추 상자 자리(Part1ChapterScreen.ButtonsOrigin) — null 이면 처음 자리.</summary>
+    internal (int X, int Y)? _part1ButtonsAt = UserSettings.Current.Part1ButtonsX >= 0 ? (UserSettings.Current.Part1ButtonsX, UserSettings.Current.Part1ButtonsY) : null;
     internal const int MenuQuickCast = 1714;
 
     /// <summary>설정 > 화면 > 글꼴 — 누르면 설치된 글꼴을 고르는 창(<see cref="FontPickDialog"/>, 버그 리포트 #144).</summary>

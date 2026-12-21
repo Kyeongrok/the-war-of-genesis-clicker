@@ -24,6 +24,61 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
 
     /// <summary>단추 가운데 x — 원본 640 화면의 570 을 지도 화면 오른끝에 붙인다(넓은 창에서도 오른위).</summary>
     private static int ButtonLeft(int ox, int w) => ox + w - (MosesScene.MosesW - ButtonX);
+
+    // ── 단추 상자 옮기기(사용자 요청: 넓은 해상도에서 오른쪽 단추가 너무 멀다) ──────────────────────
+    // 마우스를 올리면 상자 테와 머리줄(「메뉴」)이 나오고, 머리줄을 끌면 상자가 옮겨진다. 머리줄을 오른 단추로 누르면 처음 자리(오른위)로.
+    // 자리는 지도 화면 왼위에서 단추 가운데 x · 위 y 까지(UserSettings.Part1ButtonsX · Y, −1 = 처음 자리)로 남는다.
+
+    private const int BoxPadX = 58, BoxTitleH = 18;
+
+    /// <summary>단추 가운데 x 와 단추 y 에 더할 위(판 좌표) — 화면 안으로 자른다.</summary>
+    private (int Cx, int Top) ButtonsOrigin(int ox, int oy, int w, int h)
+    {
+        int top0 = Buttons[0].Y - 14 - BoxTitleH, bottom0 = Buttons[^1].Y + 15;
+        if (host._part1ButtonsAt is not var (rx, ry) || rx < 0) return (ButtonLeft(ox, w), Math.Max(oy, oy - top0));   // 처음 자리 — 머리줄이 화면 위로 안 잘리게
+        return (Math.Clamp(ox + rx, ox + BoxPadX, ox + w - BoxPadX), Math.Clamp(oy + ry, oy - top0, oy + h - bottom0 - 2));
+    }
+
+    /// <summary>단추 상자 네모(머리줄 포함, 판 좌표).</summary>
+    private (int X, int Y, int W, int H) ButtonsBox()
+    {
+        var (ox, oy, w, h) = MapView();
+        var (cx, top) = ButtonsOrigin(ox, oy, w, h);
+        int y0 = top + Buttons[0].Y - 14 - BoxTitleH;
+        return (cx - BoxPadX, y0, BoxPadX * 2, top + Buttons[^1].Y + 15 + 4 - y0);
+    }
+
+    private bool ButtonsShown => _chapter != null && !WindowOpen && _mode == Mode.Map && Events.Talk == null && Events.Choice == null && !Picking && _cover == null && _transition == null;
+
+    /// <summary>단추 상자 머리줄을 짚었나 — 끌기를 시작할 자리(BattleDragScroll).</summary>
+    internal bool ButtonsTitleHit(int bx, int by)
+    {
+        if (!ButtonsShown) return false;
+        var (x, y, w, _) = ButtonsBox();
+        return bx >= x && bx < x + w && by >= y && by < y + BoxTitleH;
+    }
+
+    private (int Cx, int Top) _dragFrom;
+
+    /// <summary>끌기 시작 — 지금 자리를 잡아 둔다.</summary>
+    internal void BeginButtonsDrag()
+    {
+        var (ox, oy, w, h) = MapView();
+        var (cx, top) = ButtonsOrigin(ox, oy, w, h);
+        _dragFrom = (cx - ox, top - oy);
+    }
+
+    /// <summary>끄는 동안 — 잡은 자리에서 (dx, dy) 판 픽셀만큼.</summary>
+    internal void DragButtons(int dx, int dy)
+    {
+        host._part1ButtonsAt = (Math.Max(0, _dragFrom.Cx + dx), _dragFrom.Top + dy);
+        var (ox, oy, w, h) = MapView();
+        var (cx, top) = ButtonsOrigin(ox, oy, w, h);   // 화면 안으로 자른 값으로 남긴다
+        host._part1ButtonsAt = (cx - ox, top - oy);
+    }
+
+    /// <summary>끌기를 마쳤다 — 자리를 설정에 적는다.</summary>
+    internal void EndButtonsDrag() => host.SaveSettings();
     internal const int ButtonMove = 0, ButtonEnter = 1, ButtonStatus = 2, ButtonExchange = 3, ButtonEndTurn = 4, ButtonMenu = 5, ButtonHit = 1000;
 
     /// <summary>「N 팀」 꼬리표(id 0x12d + 팀) · 이동 고르기 장소 · Esc 메뉴 줄 · 마을 장소(누르면 상점 정보).</summary>
@@ -794,8 +849,10 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
             if (bx < ox || by < oy || bx >= ox + ow || by >= oy + oh) return -1;
             return MoveAim(bx, by) is >= 0 and var aim ? TargetHit + aim : -1;
         }
+        var (_, _, _, vh) = MapView();
+        var (bcx, btop) = ButtonsOrigin(ox, oy, ow, vh);
         for (int i = 0; i < Buttons.Length; i++)
-            if (Part1MapArt.ButtonHit(ButtonLeft(ox, ow), oy + Buttons[i].Y, bx, by)) return ButtonHit + i;
+            if (Part1MapArt.ButtonHit(bcx, btop + Buttons[i].Y, bx, by)) return ButtonHit + i;
         // 「N 팀」 꼬리표 — 묶음 기준 (59, 18k − 75), 39×18.
         for (int i = 0; i < chapter.Places.Count; i++)
         {
@@ -862,7 +919,9 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
             return;
         }
         // 단추 맞는 칸 — Part1MapArt.ButtonHit(|x − 가운데| < 50, |y − 가운데| < 15).
-        for (int i = 0; i < Buttons.Length; i++) list.Add((ButtonLeft(ox, ow) - 49, oy + Buttons[i].Y - 14, 99, 29));
+        var (_, _, _, padH) = MapView();
+        var (pcx, ptop) = ButtonsOrigin(ox, oy, ow, padH);
+        for (int i = 0; i < Buttons.Length; i++) list.Add((pcx - 49, ptop + Buttons[i].Y - 14, 99, 29));
         for (int i = 0; i < chapter.Places.Count; i++)
         {
             var at = TeamsAt(i);
@@ -1055,6 +1114,8 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
     internal void OnRightClick()
     {
         if (Events.Talk != null || Picking) return;
+        // 단추 상자 머리줄을 오른 단추로 — 처음 자리(오른위)로 돌린다.
+        if (ButtonsTitleHit(host._mouse.X, host._mouse.Y)) { host._part1ButtonsAt = null; host.SaveSettings(); return; }
         if (_status is { _open: true } && _status.OnRightDown(host._mouse.X, host._mouse.Y)) return;   // 상태 패널: 어빌리티 설명 · 목록 닫기 · 밖이면 패널만 닫기
         Back();
     }
@@ -1108,6 +1169,8 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
         if (WindowOpen) return;
         // M — 모드 창(메뉴 막대의 모드와 같다, 사용자 요청). 지도에서는 미니맵 키(M)가 하는 일이 없다.
         if (key == 'M') { host.OnMenuCommand(TuningScreen.MenuTuning); return; }
+        // C(상태 키) — 오른쪽 「상  태」 단추와 같다(사용자 요청).
+        if (host._keys.ActionFor(key) == KeyAction.Status) { Press(ButtonHit + ButtonStatus); return; }
         // 화살표 · 걷기 키(기본 WASD)는 누르고 있는 동안 부드럽게 민다(KeyScroll, 사용자 요청) — 키를 누른 순간 한 번에 80 씩 튀지 않는다.
         if (key is Win32.VK_RETURN or Win32.VK_SPACE && _hover >= 0) Press(_hover);
     }
@@ -1447,6 +1510,20 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
         }
 
         // 오른쪽 단추 — 창 · 이동 고르기 · 대사 동안은 숨긴다(0x100b2070).
+        var (dcx, dtop) = ButtonsOrigin(ox, oy, W, H);
+        if (!WindowOpen && _mode == Mode.Map && calm)
+        {
+            // 마우스를 올렸거나 끄는 중이면 상자 테와 머리줄 — 머리줄을 끌어 옮긴다.
+            var (qx, qy, qw, qh) = ButtonsBox();
+            var (mx, my) = host._mouse;
+            if (host._dragScroll is { DraggingButtons: true } || mx >= qx && mx < qx + qw && my >= qy && my < qy + qh)
+            {
+                host.UiFill(qx, qy, qw, qh, 0x50101828);
+                host.UiStroke(qx, qy, qw, qh, 0xFFC8D0E8);
+                host.UiFill(qx + 1, qy + 1, qw - 2, BoxTitleH - 1, 0xC0304890);
+                host.UiText("메뉴  ⠿", qx + 6, qy + 2, GameWindow.White, 11);
+            }
+        }
         if (!WindowOpen && _mode == Mode.Map && calm)
             for (int i = 0; i < Buttons.Length; i++)
             {
@@ -1457,7 +1534,7 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
                     ButtonExchange => !CanExchange(),
                     _ => false,
                 };
-                Art.Button(ButtonLeft(ox, W), oy + Buttons[i].Y, Buttons[i].Name, _hover == ButtonHit + i, disabled);
+                Art.Button(dcx, dtop + Buttons[i].Y, Buttons[i].Name, _hover == ButtonHit + i, disabled);
             }
         if (_mode == Mode.Move && calm) Art.TextCentered("갈 곳을 고르세요 (오른 단추 · Esc 취소)", ox + W / 2, oy + H - 16, 0xFFFFE080, 12);
 
@@ -1678,6 +1755,9 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
         var (mx, my) = host._mouse;
         int x = mx - view.X, y = my - view.Y;
         if (x < 0 || y < 0 || x >= view.W || y >= view.H) return;
+        // 단추 상자 위(화면 가장자리에 붙은 머리줄을 잡으려 할 때)에서는 밀지 않는다.
+        var (qx, qy, qw, qh) = ButtonsBox();
+        if (mx >= qx && mx < qx + qw && my >= qy && my < qy + qh) return;
         int step = (int)Math.Round(600 * dt);
         int dx = x < 8 ? -step : x >= view.W - 8 ? step : 0, dy = y < 8 ? -step : y >= view.H - 8 ? step : 0;
         if (dx != 0 || dy != 0) Scroll(dx, dy);

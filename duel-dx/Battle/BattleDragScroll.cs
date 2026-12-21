@@ -26,7 +26,11 @@ internal sealed class BattleDragScroll(GameWindow host)
     private (int X, int Y)? _press;
 
     /// <summary>무엇을 끄나 — 전투 판인가, 파트1 지도인가, 배치 창인가.</summary>
-    private bool _chapter, _panel;
+    private bool _chapter, _panel, _buttons;
+    private (int X, int Y) _pressBoard;
+
+    /// <summary>파트1 지도 단추 상자를 끄는 중(머리줄을 잡았다).</summary>
+    internal bool DraggingButtons => _buttons && _press != null;
 
     /// <summary>배치 창 끌기를 시작할 때 옮겨 둔 양.</summary>
     private (int X, int Y) _shift0;
@@ -49,8 +53,14 @@ internal sealed class BattleDragScroll(GameWindow host)
         Cancel();
         if (!mouseButton) return false;
         var (bx, by) = host.BoardPoint(clientX, clientY);
-        (_chapter, _panel) = (false, false);
-        if (ChapterAllowed(bx, by)) _chapter = true;
+        (_chapter, _panel, _buttons) = (false, false, false);
+        if (host.Part1TitleScr.ChapterOnTop && !AnyToolWindow() && host.Part1TitleScr.Chapter.ButtonsTitleHit(bx, by))
+        {
+            _buttons = true;
+            _pressBoard = (bx, by);
+            host.Part1TitleScr.Chapter.BeginButtonsDrag();
+        }
+        else if (ChapterAllowed(bx, by)) _chapter = true;
         else if (PanelAllowed(bx, by)) (_panel, _shift0) = (true, host.Btl._deployPanelShift);
         else if (!BattleAllowed(bx, by)) return false;
         _press = (clientX, clientY);
@@ -62,6 +72,14 @@ internal sealed class BattleDragScroll(GameWindow host)
     internal void OnMove(int clientX, int clientY)
     {
         if (_press is not var (px, py)) return;
+        if (_buttons)
+        {
+            // 단추 상자 — 판 좌표로 잡은 자리에서 커서만큼(문턱 없이 바로 따라온다).
+            Dragging = true;
+            var (bx, by) = host.BoardPoint(clientX, clientY);
+            if (host.Part1TitleScr.ChapterOnTop) host.Part1TitleScr.Chapter.DragButtons(bx - _pressBoard.X, by - _pressBoard.Y);
+            return;
+        }
         int dx = clientX - px, dy = clientY - py;
         if (!Dragging)
         {
@@ -102,6 +120,7 @@ internal sealed class BattleDragScroll(GameWindow host)
     internal (int X, int Y)? OnUp()
     {
         var press = _press;
+        if (_buttons) { Cancel(); host.Part1TitleScr.Chapter.EndButtonsDrag(); return null; }   // 머리줄 누름은 클릭이 아니다
         bool dragged = Dragging || _panel;   // 배치 창 머리줄은 누르기만 해도 할 일이 없다
         Cancel();
         return press is { } p && !dragged ? p : null;
