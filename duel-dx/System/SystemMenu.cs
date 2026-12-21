@@ -534,8 +534,9 @@ internal sealed unsafe partial class SystemMenu(GameWindow host)
     internal (int X, int Y, int W, int H) ConfirmRect()
     {
         // 높이는 본문 줄 수에 맞춘다 — 고정 120 이면 세 줄짜리 전직 확인(「…사라집니다 / 전직할까요?」)의 끝 줄이 단추에 가렸다.
-        int textH = _confirm is { } cf ? host.UiGetText(cf.Text, White).H : 16;
-        int w = 340, h = Math.Max(120, 48 + textH + 14 + 34);
+        var (_, textW, textH) = _confirm is { } cf ? host.UiGetText(cf.Text, White) : ([], 200, 16);
+        // 너비는 글에 맞춘다(좌우 여백 32, 단추 둘이 드는 220 ~ 340) — 늘 340 이면 짧은 글의 좌우가 너무 비었다(사용자 보고).
+        int w = Math.Clamp(textW + 64, 220, 340), h = Math.Max(120, 48 + textH + 14 + 34);
         return (host._camX + (host.ViewWidth - w) / 2, host._camY + (host.ViewHeight - h) / 2, w, h);
     }
 

@@ -1186,7 +1186,7 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
     private void AskEndTurnIfIdle()
     {
         if (!host._part1AskEndTurn || _chapter == null || AnyTeamCanAct() || host.Sys._confirm != null) return;
-        host.Sys._confirm = ("턴종료", "더 움직일 팀이 없습니다.\n턴을 종료하시겠습니까?", () => { PlayPress(); EndMapTurn(); });
+        host.Sys._confirm = ("턴종료", "턴을 종료하시겠습니까?", () => { PlayPress(); EndMapTurn(); });
     }
 
     /// <summary>「교  환」을 쓸 수 있나(0x100b2780~) — 고른 팀 장소에 다른 팀이 있거나, 그 장소가 본부(머리 낱말 9)일 때. 움직였는지는 안 본다.</summary>
