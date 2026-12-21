@@ -131,7 +131,7 @@ public sealed record Part1Item(int Id, string Name, string EnglishName, int Pric
     /// <summary>번호로 찾는다(<see cref="LoadAll"/> 의 목록은 번호 1 부터) — 0·범위 밖은 null.</summary>
     public static Part1Item? ById(IReadOnlyList<Part1Item> items, int id) => id >= 1 && id <= items.Count ? items[id - 1] : null;
 
-    public static IReadOnlyList<Part1Item> LoadAll() => ParseAll(Part1Game.Read("Dats", "Item.dat"));
+    public static IReadOnlyList<Part1Item> LoadAll() => [.. ParseAll(Part1Game.Read("Dats", "Item.dat")).Select(Part1ItemAdditions.Apply)];
 
     /// <summary>파일: u16 수, 아이템마다 이름 30 · 영문 30(비트 반전 cp949) · 값 44바이트 · 설명 100. <b>아이템 번호 = 레코드 + 1</b> — 메모리 0 번은 「없음」 빈 칸이다(<c>0x100a7480</c>).</summary>
 
