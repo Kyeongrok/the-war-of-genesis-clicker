@@ -735,12 +735,14 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
     /// <summary>
     /// 고른 팀이 갈 수 있는 이웃 — 낱말 9~13 중 −1 이 아니고, 그 장소 낱말 5 가 −1 이거나 깃발[낱말 5] ≠ 0 인 것(0x100b2840 앞 검사).
     /// </summary>
-    internal List<int> MoveTargets()
+    internal List<int> MoveTargets() => MoveTargetsFrom(_party);
+
+    private List<int> MoveTargetsFrom(int from)
     {
-        if (_chapter is not { } chapter || _party < 0 || _party >= chapter.Places.Count) return [];
+        if (_chapter is not { } chapter || from < 0 || from >= chapter.Places.Count) return [];
         var flags = host.FlagSt._flags;
-        return [.. chapter.Places[_party].Words[9..14].Select(w => (int)w).Distinct()
-                    .Where(n => n >= 0 && n < chapter.Places.Count && n != _party)
+        return [.. chapter.Places[from].Words[9..14].Select(w => (int)w).Distinct()
+                    .Where(n => n >= 0 && n < chapter.Places.Count && n != from)
                     .Where(n => chapter.Places[n].Words[5] is var gate && (gate < 0 || gate < flags.Length && flags[gate] != 0))];
     }
 
@@ -1104,6 +1106,12 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
         }
         if (_status is { _open: true } && _status.OnKey(key)) return;   // 상태 패널: ←/→ 로 사람 바꾸기
         if (WindowOpen) return;
+        // 걷기 키(기본 WASD, 단축키 창에서 바꾼 키)도 화살표처럼 지도를 민다(사용자 요청).
+        key = host._keys.ActionFor(key) switch
+        {
+            KeyAction.MoveLeft => Win32.VK_LEFT, KeyAction.MoveRight => Win32.VK_RIGHT,
+            KeyAction.MoveUp => Win32.VK_UP, KeyAction.MoveDown => Win32.VK_DOWN, _ => key,
+        };
         switch (key)
         {
             case Win32.VK_LEFT: Scroll(-80, 0); break;
@@ -1158,11 +1166,36 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
     /// 아니면 그 팀 장소의 낱말 7(전투 · 마을 번호)이 −1 이거나 전투 장소(낱말 6 = 0)인데 낱말 8 ≠ 0(적 말이 길목에서 막는 전투 — 이동으로만 부딪친다)이면 못 씀.
     /// 들어갈 곳이 없는 장소(챕터 21 팬드래건 북부 처음 자리)에서 단추가 살아 「들어갈 곳이 없습니다」만 띄웠다(사용자 보고).
     /// </summary>
-    internal bool CanEnter()
+    internal bool CanEnter() => SelectedTeam is not { Moved: true } && CanEnterAt(_party);
+
+    private bool CanEnterAt(int at)
     {
-        if (_chapter is not { } chapter || _party < 0 || _party >= chapter.Places.Count || SelectedTeam is { Moved: true }) return false;
-        var place = chapter.Places[_party];
+        if (_chapter is not { } chapter || at < 0 || at >= chapter.Places.Count) return false;
+        var place = chapter.Places[at];
         return place.Target >= 0 && !(place.Kind == 0 && place.Words.Length > 8 && place.Words[8] != 0);
+    }
+
+    /// <summary>
+    /// 이번 턴에 아직 할 일이 남은 팀이 있나 — 안 움직인 팀(빈 팀은 빼고)이 갈 이웃이 있거나 선 자리에 들어갈 수 있으면 남았다.
+    /// 「진입 · 이동」 말고는 턴을 넘길 까닭이 없어 남은 게 없으면 턴종료를 묻는다(모드 &gt; 편의성, 원본에 없음, 사용자 요청).
+    /// </summary>
+    private bool AnyTeamCanAct()
+    {
+        if (_teams is not { Count: > 0 } teams) return true;
+        for (int i = 0; i < teams.Count; i++)
+        {
+            var t = teams[i];
+            if (t.Moved || (t.Members.Count == 0 && (i > 0 || t.Fixed))) continue;
+            if (MoveTargetsFrom(t.Place).Count > 0 || CanEnterAt(t.Place)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>이동을 마쳤는데 할 일이 남은 팀이 없으면 「턴을 종료하시겠습니까?」 — 예면 턴종료, 아니오면 그대로(상태 · 교환 · 저장은 손으로).</summary>
+    private void AskEndTurnIfIdle()
+    {
+        if (!host._part1AskEndTurn || _chapter == null || AnyTeamCanAct() || host.Sys._confirm != null) return;
+        host.Sys._confirm = ("턴종료", "더 움직일 팀이 없습니다.\n턴을 종료하시겠습니까?", () => { PlayPress(); EndMapTurn(); });
     }
 
     /// <summary>「교  환」을 쓸 수 있나(0x100b2780~) — 고른 팀 장소에 다른 팀이 있거나, 그 장소가 본부(머리 낱말 9)일 때. 움직였는지는 안 본다.</summary>
@@ -1215,7 +1248,9 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
         {
             host.Part1.Fight = [chapter.Id, 2, Events.Markers.FindIndex(m => m == place), place];   // 갈래 2 — 팀이 말에게(0x100b131a, 그 장소 첫 칸의 말)
             host.LeaveScene(() => shell.StartBattle(p.Target));
+            return;
         }
+        AskEndTurnIfIdle();
     }
 
     /// <summary>
@@ -1358,6 +1393,19 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
         // 전에는 이웃마다 고리와 선을 다 그렸다 — 원본처럼 표지가 선 이웃 하나만(사용자 보고).
         if (_mode == Mode.Move && _party >= 0 && _party < chapter.Places.Count && MoveAim(host._mouse.X, host._mouse.Y) is >= 0 and var aimed)
         {
+            // 이동 후보지(모드 > 편의성, 원본에 없음, 사용자 요청) — 표지가 안 선 다른 갈 곳에도 회색 선과 고리. 표지 선 · 고리가 그 위에 온다.
+            if (host._part1MoveCandidates)
+            {
+                var (px, py) = Screen(chapter.Places[_party], ox, oy);
+                foreach (int n in MoveTargets())
+                {
+                    if (n == aimed) continue;
+                    var (cx, cy) = Screen(chapter.Places[n], ox, oy);
+                    foreach (var (dx, dy) in RouteOffsets[..3]) Line(px + dx, py + dy, cx + dx, cy + dy, CandidateColor);   // 표지 선(굵기 3 십자꼴)보다 가늘게
+                    host.FillCircle(cx, cy, 15, 0x60A0A0A0);
+                    host.StrokeCircle(cx, cy, 15, 0xE0C8C8C8, 2);
+                }
+            }
             var (fx, fy) = Screen(chapter.Places[_party], ox, oy);
             var (tx, ty) = Screen(chapter.Places[aimed], ox, oy);
             foreach (var (dx, dy) in RouteOffsets) Line(fx + dx, fy + dy, tx + dx, ty + dy, RouteColor);
@@ -1549,7 +1597,7 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
     private readonly HashSet<(int Chapter, int Index)> _hiddenPictures = [];
 
     /// <summary>이동 고르기 선 빛깔(0x100c4e00: 16비트 0x6259) · 다섯 번 긋는 어긋남.</summary>
-    private const uint RouteColor = 0xFF6349CE;
+    private const uint RouteColor = 0xFF6349CE, CandidateColor = 0xB0A8A8A8;
     private static readonly (int, int)[] RouteOffsets = [(0, 0), (1, 0), (0, 1), (-1, 0), (0, -1)];
 
     /// <summary>한 점 굵기 선(브레젠험) — 지도 화면 안만.</summary>
