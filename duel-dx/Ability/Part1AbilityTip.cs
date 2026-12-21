@@ -58,7 +58,7 @@ internal static class Part1AbilityTip
             if (a.Hits > 1) where.Add($"타수 {a.Hits}");
             if (where.Count > 0) lines.Add(string.Join(" · ", where));
             var power = new List<string>();
-            if (a.PowerAdd > 0) power.Add($"세기 +{a.PowerAdd}²");
+            if (a.PowerAdd > 0 && a.Formula != 14) power.Add($"세기 +{a.PowerAdd}²");   // 아이스 실드의 세기 칸은 쓰이지 않는다
             if (a.Accuracy > 0 && a.Accuracy < 100) power.Add($"명중 {a.Accuracy}%");
             if (reach && a.Cost > 0) power.Add($"소울 {a.Cost}");
             if (power.Count > 0) lines.Add(string.Join(" · ", power));
@@ -94,7 +94,7 @@ internal static class Part1AbilityTip
     {
         var bits = new List<string>();
         void Diff(string label, int a, int b, string unit = "") { if (a != b) bits.Add($"{label} {a}{unit} → {b}{unit}"); }
-        if (now.PowerAdd != next.PowerAdd) bits.Add($"세기 +{now.PowerAdd}² → +{next.PowerAdd}²");
+        if (now.PowerAdd != next.PowerAdd && now.Formula != 14) bits.Add($"세기 +{now.PowerAdd}² → +{next.PowerAdd}²");
         Diff("타수", Math.Max(1, now.Hits), Math.Max(1, next.Hits));
         Diff("명중", now.Accuracy, next.Accuracy, "%");
         Diff("피해", now.DamagePercent, next.DamagePercent, "%");
@@ -131,7 +131,7 @@ internal static class Part1AbilityTip
         {
             6 => "회복 — 최대 HP × 세기 ÷ 20000",
             // 아이스 실드(14) — 원본은 상태 10(+0x250)을 걸지만 AC · MR · 피해 셈은 그 칸을 안 읽는다(Part1Rules 538). 있는 그대로 적는다.
-            14 => "아이스 실드 — 얼음 막을 두른다(맞을 때 막이 번쩍인다). 원본도 능력치 · 피해에는 효과가 없다",
+            14 => "얼음 막을 두르는 겉모습뿐 — 방어 · 피해 · 능력치에는 효과가 없다",
             15 => "블래스 — 차례마다 SOUL 이 +20 더 오른다(두 배로 빨리 찬다)",
             16 => "큐어 — 상태이상 · 강화 · 속성 부여를 모두 푼다",
             17 => "스피디 — 걸린 동안 SPD +8(이동 두 칸 더)",
