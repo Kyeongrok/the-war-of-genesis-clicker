@@ -433,13 +433,12 @@ internal sealed class Part1StatusPanel(GameWindow host)
         {
             if (_layer) host.UiSprite(faceObs, 0, 0, x + 30, y + 30);
             else host.DrawUi(faceObs, 0, 0, x + 30, y + 30, GameWindow.UiBlend.Alpha);
-            // 레벨 — 얼굴 오른아래에 작게(사용자 요청).
+            // 레벨 — 얼굴 아래 가운데에 작게(사용자 요청: 얼굴 위에 얹으면 그림을 가린다).
             if (host.UiFor(faceObs)?.FrameAt(0, 0) is { } f)
             {
                 string lv = $"Lv {chr.Level}";
-                int lw = host.UiGetText(lv, GameWindow.White, 9).W + 6, fr = x + 30 + f.X + f.W, fb = y + 30 + f.Y + f.H;
-                host.UiFill(fr - lw, fb - 12, lw, 12, 0xD0101828);
-                host.UiRightText(lv, fr - 3, fb - 12, 0xFFFFE080, 9);
+                int lw = host.UiGetText(lv, GameWindow.White, 9).W, fl = x + 30 + f.X, fb = y + 30 + f.Y + f.H;
+                host.UiText(lv, fl + (f.W - lw) / 2, fb, 0xFFFFE080, 9);
             }
         }
         // 이름 — 길면 글자를 줄여 패널 안에 둔다(사용자 지적: 「크리스티앙 메디치」가 넘쳤다).
