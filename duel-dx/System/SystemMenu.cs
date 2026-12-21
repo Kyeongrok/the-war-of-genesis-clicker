@@ -1255,7 +1255,7 @@ internal sealed unsafe partial class SystemMenu(GameWindow host)
             _systemMenu = false;
             if (state.SceneKind == 7) host.Part1TitleScr.LoadTimelineSave();   // 연대표 세이브(파트1)
             else host.Part1TitleScr.LoadChapterSave();
-            host.Toast($"불러왔습니다 — {state.SavedAt}");
+            // 「불러왔습니다 — 시각」 알림은 띄우지 않는다(사용자 요청).
             return true;
         }
         // 연대표(장면 7) 세이브는 전투판이 비어 있어도 된다 — 새 게임 직후에는 아직 전투가 없다.
@@ -1300,7 +1300,7 @@ internal sealed unsafe partial class SystemMenu(GameWindow host)
             host.StopMusic();
             host.EpisodesScr.OpenEpisodes();
             _restoreVersion = SaveVersion;
-            host.Toast($"불러왔습니다 — {state.SavedAt}");
+            // 「불러왔습니다 — 시각」 알림은 띄우지 않는다(사용자 요청).
             return true;
         }
         // 지금 챕터를 되살린다 — 전투가 끝나면 OpenMoses 가 이 챕터로 돌아간다. 모세스 세이브는 아래에서 OpenMoses 가 다시 정한다.
@@ -1577,7 +1577,7 @@ internal sealed unsafe partial class SystemMenu(GameWindow host)
                 host.Mos.ShowMosesBackground(host.Mos.MosesSystem()?.Background ?? 70);
             }
             _restoreVersion = SaveVersion;
-            host.Toast($"불러왔습니다 — {state.SavedAt}");
+            // 「불러왔습니다 — 시각」 알림은 띄우지 않는다(사용자 요청).
             return true;
         }
         // 타이틀·모세스·필드에서 불러왔으면 그 화면을 내리고 전투 음악으로 바꾼다 — 모세스에서 전투 세이브를 부르면
@@ -1602,7 +1602,7 @@ internal sealed unsafe partial class SystemMenu(GameWindow host)
         }
         host.LoadRosterSprites();
         _restoreVersion = SaveVersion;
-        host.Toast($"불러왔습니다 — {state.SavedAt}");
+        // 「불러왔습니다 — 시각」 알림은 띄우지 않는다(사용자 요청).
         return true;
     }
 
