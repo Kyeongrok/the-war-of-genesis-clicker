@@ -27,6 +27,34 @@ internal static class Part1ItemTip
 
     private static string Signed(int v) => v >= 0 ? $"+{v}" : $"−{-v}";
 
+    /// <summary>
+    /// 지금 팀에서 이 아이템을 낄 수 있는 사람 — 「장비할 수 있는 동료: 아두스 · 살라딘」 한 줄(사용자 요청: 상점에서 누가 쓸지 바로 보게).
+    /// 지금 직업 · 어빌리티 · 다른 손으로 다섯 칸 중 하나라도 낄 수 있으면 든다(두손 무기는 둘째 손을 벗기고 끼는 것으로 친다 — 고르는 창과 같다).
+    /// 장비가 아닌 것(약 · 소모품 · 귀중품)이면 null.
+    /// </summary>
+    internal static string? Equippers(GameWindow host, Part1Item? item, IEnumerable<int> members)
+    {
+        if (item == null || item.Type is 0 or 19 or 20 or 21 or 24 or 25) return null;
+        var items = Part1Tables.Items;
+        var names = new List<string>();
+        foreach (int code in members.Distinct())
+        {
+            if (Part1Chr.Load(code - Part1Game.ChrBase) is not { } raw) continue;
+            var chr = host.Part1.Apply(raw);
+            var eq = chr.Equipment;
+            if (Enumerable.Range(0, Math.Min(5, eq.Length)).Any(slot => item.CanEquipFreeingHand(chr, slot, eq, items))) names.Add(chr.Name);
+        }
+        return names.Count > 0 ? $"장비할 수 있는 동료: {string.Join(" · ", names)}" : "지금 팀에 장비할 수 있는 동료가 없다";
+    }
+
+    /// <summary>설명 글에 <see cref="Equippers"/> 줄을 덧붙인다(덧붙임 칸 — 빈 줄 뒤).</summary>
+    internal static string? WithEquippers(GameWindow host, Part1Item? item, IEnumerable<int> members)
+    {
+        if (Text(item) is not { } tip) return null;
+        if (Equippers(host, item, members) is not { } who) return tip;
+        return tip.Contains("$n$n") ? tip + "$n" + who : tip + "$n$n" + who;   // 덧붙임 칸이 이미 있으면 그 끝에
+    }
+
     /// <summary>설명 글 — 이름(갈래) · 설명 · 효과 줄. 아이템이 없으면 null.</summary>
     internal static string? Text(Part1Item? item)
     {

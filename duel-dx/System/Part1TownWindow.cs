@@ -364,7 +364,7 @@ internal sealed class Part1TownWindow(GameWindow host, Part1TitleScreen shell, F
             art.TextRight($"{r.Unit} Eld", rx + 190, ry + 6, GameWindow.White, 11);
             art.TextRight($"({r.Owned,2})", rx + 222, ry + 6, 0xFFC8D0E8, 11);
             Arrows(art, rx + 226, ry + 5, HitUp + i, HitDown + i, r.Qty);
-            if (_hover == HitRow + i) _tip = Part1ItemTip.Text(item);
+            if (_hover == HitRow + i) _tip = Part1ItemTip.WithEquippers(host, item, host.Part1.ActiveMembers());   // 낄 수 있는 동료도(사용자 요청)
         }
         if (_rows.Count == 0) art.TextCentered(_sell ? "팔 물건이 없습니다" : "파는 물건이 없습니다", ox + ListX + 140, oy + RowY + 80, 0xFFA0A8C8, 12);
         art.ScrollBar(ox + ScrollX, oy + RowY, ScrollH);

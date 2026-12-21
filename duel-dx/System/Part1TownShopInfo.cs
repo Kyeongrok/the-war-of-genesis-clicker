@@ -152,7 +152,7 @@ internal sealed class Part1TownShopInfo(GameWindow host, Part1ChapterScreen chap
                 Art.Fill(lx, ly + RowH - 3, ColW - 8, 1, 0xFF8890B8);
                 continue;
             }
-            if (_hover == i) { Art.Fill(lx, ly, ColW - 6, RowH - 1, 0x60304890); tip = Part1ItemTip.Text(item); }
+            if (_hover == i) { Art.Fill(lx, ly, ColW - 6, RowH - 1, 0x60304890); tip = Part1ItemTip.WithEquippers(host, item, host.Part1.ActiveMembers()); }
             Art.Fill(lx + 2, ly + 1, 20, 20, 0xC0080A20);
             if (Art.Motion(12, item.Icon) is { } icon) Art.Blit(icon, lx + 2 + (20 - icon.W) / 2 - icon.X, ly + 1 + (20 - icon.H) / 2 - icon.Y);
             Art.Text(line.Text, lx + 27, ly + 4, GameWindow.White, 11);
