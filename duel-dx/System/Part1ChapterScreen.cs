@@ -1106,6 +1106,8 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
         }
         if (_status is { _open: true } && _status.OnKey(key)) return;   // 상태 패널: ←/→ 로 사람 바꾸기
         if (WindowOpen) return;
+        // M — 모드 창(메뉴 막대의 모드와 같다, 사용자 요청). 지도에서는 미니맵 키(M)가 하는 일이 없다.
+        if (key == 'M') { host.OnMenuCommand(TuningScreen.MenuTuning); return; }
         // 화살표 · 걷기 키(기본 WASD)는 누르고 있는 동안 부드럽게 민다(KeyScroll, 사용자 요청) — 키를 누른 순간 한 번에 80 씩 튀지 않는다.
         if (key is Win32.VK_RETURN or Win32.VK_SPACE && _hover >= 0) Press(_hover);
     }
