@@ -819,6 +819,13 @@ internal sealed unsafe class Part1TitleScreen(GameWindow host)
         typer.Run(FrameTick);
         DrawTyped(typer, bx + 8, by);
         if (arrow && typer.Done && host._lastTime % 0.75 < 0.5) host.UiText("▼", bx + W - 22, by + H - 20, 0xFFFFC060, 12);
+        // 넘기는 키 — 오른쪽 아래 ▼ 왼쪽에 작게(사용자 요청). 공격 키(E)는 단축키 설정을 따른다.
+        if (arrow)
+        {
+            int ek = host._keys[KeyAction.Attack];
+            string hint = ek is >= 'A' and <= 'Z' or >= '0' and <= '9' ? $"Space · {(char)ek} · 클릭" : "Space · 클릭";
+            host.UiRightText(hint, bx + W - 28, by + H - 17, 0x90C0C8E0, 8);
+        }
     }
 
     /// <summary>찍은 데까지 — 줄 0 부터 찍는 줄까지, 줄마다 [첫 자리, 찍은 끝)(<c>0x100a9590</c>~ → <c>0x10018c30</c>).</summary>
