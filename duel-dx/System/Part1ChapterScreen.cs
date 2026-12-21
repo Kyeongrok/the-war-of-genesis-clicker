@@ -142,6 +142,43 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
     /// <summary>화면 왼위의 지도 자리.</summary>
     internal (int X, int Y) _cam;
 
+    // ── 지도 배율(사용자 요청: 마우스 휠로 줌인 · 줌아웃) ──────────────────────────────
+    // 화면 자리 = 지도 화면 왼위 + (지도 자리 − _cam) × _scale. 지도 그림 · 장소 자리만 늘리고 줄인다 — 말 · 글 · 단추 크기는 그대로.
+    // 가장 작게는 지도가 화면을 다 채우는 만큼(지도가 화면보다 작으면 1), 가장 크게는 2배.
+
+    internal double _scale = 1;
+
+    private const double MaxScale = 2;
+
+    private double MinScale()
+    {
+        int vw = host.ViewWidth, vh = host.ViewHeight;
+        if (_mapW <= 0 || _mapH <= 0) return 1;
+        return Math.Min(1, Math.Max((double)vw / _mapW, (double)vh / _mapH));
+    }
+
+    /// <summary>지도 x → 화면 x.</summary>
+    private int SX(int mapX, int ox) => ox + (int)Math.Round((mapX - _cam.X) * _scale);
+
+    private int SY(int mapY, int oy) => oy + (int)Math.Round((mapY - _cam.Y) * _scale);
+
+    /// <summary>휠 — 마우스 밑의 지도 자리가 그대로 있게 배율을 바꾼다. 지도 화면이 떠 있고 창이 없을 때만 true.</summary>
+    internal bool OnWheel(int notches, int bx, int by)
+    {
+        if (_chapter == null || WindowOpen || _mode == Mode.Menu || Events.Talk != null || Events.Choice != null || Picking || _cover != null || _transition != null) return false;
+        double next = Math.Clamp(_scale * Math.Pow(1.15, notches), MinScale(), MaxScale);
+        if (Math.Abs(next - 1) < 0.04) next = 1;   // 1배 근처면 1배에 붙인다(그림이 가장 또렷하다)
+        if (Math.Abs(next - _scale) < 1e-6) return true;
+        var (ox, oy, _, _) = MapView();
+        double mx = _cam.X + (bx - ox) / _scale, my = _cam.Y + (by - oy) / _scale;
+        _scale = next;
+        var (nox, noy, _, _) = MapView();
+        _cam = ((int)Math.Round(mx - (bx - nox) / _scale), (int)Math.Round(my - (by - noy) / _scale));
+        _camAim = null;
+        ClampCamera();
+        return true;
+    }
+
     /// <summary>처음 화면 가운데(지도 좌표) — 지도 화면 크기는 판을 넓힌 뒤에야 알므로 첫 그리기에서 <see cref="_cam"/> 로 바꾼다.</summary>
     private (int X, int Y)? _camAim;
 
@@ -152,7 +189,7 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
     internal (int X, int Y, int W, int H) MapView()
     {
         int vw = host.ViewWidth, vh = host.ViewHeight;
-        int w = Math.Min(vw, _mapW > 0 ? _mapW : MosesScene.MosesW), h = Math.Min(vh, _mapH > 0 ? _mapH : MosesScene.MosesH);
+        int w = Math.Min(vw, (int)Math.Ceiling((_mapW > 0 ? _mapW : MosesScene.MosesW) * _scale)), h = Math.Min(vh, (int)Math.Ceiling((_mapH > 0 ? _mapH : MosesScene.MosesH) * _scale));
         return (host._camX + (vw - w) / 2, host._camY + (vh - h) / 2, w, h);
     }
 
@@ -693,8 +730,12 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
         ClampCamera(w, h);
     }
 
-    private void ClampCamera(int w, int h) =>
-        _cam = (Math.Clamp(_cam.X, 0, Math.Max(0, _mapW - w)), Math.Clamp(_cam.Y, 0, Math.Max(0, _mapH - h)));
+    private void ClampCamera(int w, int h)
+    {
+        if (_scale < MinScale()) _scale = MinScale();   // 창이 커져 지도가 화면보다 작아지면 배율을 올린다
+        int vw = (int)Math.Ceiling(w / _scale), vh = (int)Math.Ceiling(h / _scale);
+        _cam = (Math.Clamp(_cam.X, 0, Math.Max(0, _mapW - vw)), Math.Clamp(_cam.Y, 0, Math.Max(0, _mapH - vh)));
+    }
 
     /// <summary>화면을 민다(지도 좌표).</summary>
     internal void Scroll(int dx, int dy)
@@ -725,7 +766,7 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
         if (_chapter is not { } chapter || place < 0 || place >= chapter.Places.Count) return;
         var (cx, cy) = Center(chapter.Places[place]);
         var (_, _, w, h) = MapView();
-        _cam = (cx - w / 2, cy - h / 2);
+        _cam = (cx - (int)(w / 2 / _scale), cy - (int)(h / 2 / _scale));
         _camAim = null;
         ClampCamera();
     }
@@ -778,7 +819,7 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
     private (int X, int Y) Screen(Part1ChapterPlace p, int ox, int oy)
     {
         var (cx, cy) = Center(p);
-        return (ox + cx - _cam.X, oy + cy - _cam.Y);
+        return (SX(cx, ox), SY(cy, oy));
     }
 
     /// <summary>그 장소에 선 팀들(차례대로, 원본 장소 3칸) — 3개까지.</summary>
@@ -816,7 +857,7 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
         if (!targets.Contains(_moveAim)) _moveAim = targets[0];
         var (fx, fy) = Center(chapter.Places[_party]);
         var (ox, oy, _, _) = MapView();
-        double mx = bx - (ox + fx - _cam.X), my = by - (oy + fy - _cam.Y), mm = Math.Sqrt(mx * mx + my * my);
+        double mx = bx - SX(fx, ox), my = by - SY(fy, oy), mm = Math.Sqrt(mx * mx + my * my);
         if (mm < 1) return _moveAim;
         double best = -2;
         foreach (int n in targets)
@@ -949,10 +990,10 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
     {
         var p = chapter.Places[i];
         if (!p.IsTown) return null;
-        int px = ox + p.X - _cam.X, py = oy + p.Y - _cam.Y, pw = Math.Max(20, (int)p.Words[3]), ph = Math.Max(20, (int)p.Words[4]);
+        int px = SX(p.X, ox), py = SY(p.Y, oy), pw = Math.Max(20, (int)(p.Words[3] * _scale)), ph = Math.Max(20, (int)(p.Words[4] * _scale));
         string name = Part1Game.PlainText(chapter.NameOf(p)).Replace('\n', ' ');
         int tw = name.Length > 0 ? Art.TextW(name, 12) : 0;
-        int sx = px + p.Words[3] / 2, sy = py + p.Words[4] + 15;
+        int sx = SX(p.X + p.Words[3] / 2, ox), sy = SY(p.Y + p.Words[4], oy) + 15;
         return ((px, py, pw, ph), (sx - tw / 2 - 3, sy - 1, tw + 6, 17));
     }
 
@@ -1343,7 +1384,7 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
         var view = MapView();
         var (ox, oy, W, H) = view;
         var (cx0, cy0) = host.Mos.MosesOrigin();   // 창 · 메뉴 · 대사 · 알림 — 가운데 640×480 틀
-        if (_camAim is { } aim) { _cam = (aim.X - W / 2, aim.Y - H / 2); _camAim = null; }
+        if (_camAim is { } aim) { _cam = (aim.X - (int)(W / 2 / _scale), aim.Y - (int)(H / 2 / _scale)); _camAim = null; }
         ClampCamera(W, H);   // 창 크기가 바뀌어도 지도 밖을 비추지 않게
         EdgeScroll(view);
         Art.Clip = view;
@@ -1353,7 +1394,33 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
         int bw = host.BoardWidth, bh = host.BoardHeight;
         int x0 = Math.Max(0, ox), x1 = Math.Min(bw, ox + W);
         int tick = (int)(host._lastTime * GameWindow.TicksPerSecond);
-        if (_tiled && _mapPx.Length > 0 && x1 > x0)
+        if (Math.Abs(_scale - 1) > 1e-9 && _mapPx.Length > 0 && x1 > x0)
+        {
+            // 배율 — 화면 칸마다 가장 가까운 지도 칸(바다는 물결 무늬를 지도 자리로).
+            if (_tiled && _rippleFrame != tick && _sea is { } sea0 && _seaW > 0 && _seaH > 0) { Part1ChapterMap.Ripple(sea0, _seaW, _seaH, tick, _ripple); _rippleFrame = tick; }
+            bool hasSea = _tiled && _rippleFrame >= 0;
+            double inv = 1 / _scale;
+            var cols = new int[x1 - x0];
+            for (int i = 0; i < cols.Length; i++) cols[i] = Math.Min(_mapW - 1, _cam.X + (int)((x0 - ox + i) * inv));
+            for (int y = 0; y < H; y++)
+            {
+                int py = oy + y, my = _cam.Y + (int)(y * inv);
+                if ((uint)py >= bh || my >= _mapH) continue;
+                int row = my * _mapW, dst = py * bw + x0, seaRow = (my & 127) * 128;
+                for (int i = 0; i < cols.Length; i++)
+                {
+                    uint c = _mapPx[row + cols[i]];
+                    fb[dst + i] = c >> 24 != 0 || !_tiled ? c | 0xFF000000u : hasSea ? _ripple[seaRow + (cols[i] & 127)] | 0xFF000000u : 0xFF102040u;
+                }
+            }
+            if (_tiled)
+            {
+                StepClouds(tick);
+                foreach (var (cx, cy, look) in _clouds)
+                    DrawCloud(_cloudLooks![look], SX(cx, ox), SY(cy, oy), view);
+            }
+        }
+        else if (_tiled && _mapPx.Length > 0 && x1 > x0)
         {
             // 바다(알파 0) — 물결 무늬(0x100c3d40)를 세계 자리 & 127 로. 그 위 구름(0x1011f1f0 일 때 스무 장).
             if (_rippleFrame != tick && _sea is { } sea && _seaW > 0 && _seaH > 0) { Part1ChapterMap.Ripple(sea, _seaW, _seaH, tick, _ripple); _rippleFrame = tick; }
@@ -1394,7 +1461,7 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
                 if (_hasMap && p.Kind != 1) continue;
                 string name = Part1Game.PlainText(chapter.NameOf(p)).Replace('\n', ' ');
                 if (name.Length == 0) continue;
-                int sx = ox + p.X + p.Words[3] / 2 - _cam.X, sy = oy + p.Y + p.Words[4] + 15 - _cam.Y;
+                int sx = SX(p.X + p.Words[3] / 2, ox), sy = SY(p.Y + p.Words[4], oy) + 15;
                 if (sx < ox - 80 || sx > ox + W + 80 || sy < oy - 20 || sy > oy + H) continue;
                 int tw = Art.TextW(name, 12);
                 if (!_hasMap) Art.Fill(sx - tw / 2 - 3, sy - 1, tw + 6, 17, p.IsBattle ? 0xA0602020u : 0xA0203860u);
@@ -1418,7 +1485,7 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
         {
             var pic = chapter.Pictures[i];
             if (pic.Length < 3 || pic[0] <= 0 || _hiddenPictures.Contains((chapter.Id, i))) continue;
-            int px = ox + pic[1] - _cam.X, py = oy + pic[2] - _cam.Y;
+            int px = SX(pic[1], ox), py = SY(pic[2], oy);
             if (px < ox - 120 || px > ox + W + 120 || py < oy - 120 || py > oy + H + 120) continue;
             Art.Blit(Art.Motion(pic[0], 0, tick), px, py);
         }
@@ -1606,7 +1673,7 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
             Art.Fill(cx - 2, cy - 2, 5, 5, 0xFFFFE080);
             // 이름 글 — 마을 이름과 같은 자리(장소 아래 가운데). 그 왼쪽에 「!」 딱지(0.5초마다 밝고 어둡게) — 장소 위는 이웃 장소의 팀 말 꼬리표에 가린다.
             string name = Part1Game.PlainText(chapter.NameOf(p)).Replace('\n', ' ').Trim();
-            int sx = cx, sy = oy + p.Y + p.Words[4] + 15 - _cam.Y, tw = name.Length > 0 ? Art.TextW(name, 12) : 0;
+            int sx = cx, sy = SY(p.Y + p.Words[4], oy) + 15, tw = name.Length > 0 ? Art.TextW(name, 12) : 0;
             if (_hasMap && tw > 0)
             {
                 Art.Fill(sx - tw / 2 - 3, sy - 1, tw + 6, 17, 0xB0703010u);

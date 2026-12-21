@@ -918,6 +918,10 @@ internal sealed unsafe partial class GameWindow : IDisposable
                 Btl._heldMoveKeys.Remove((int)wParam);
                 return IntPtr.Zero;
             // 단축키 설정 창은 메뉴 막대 창들과 같이 맨 위에 그리므로 휠도 먼저 받는다 — 전에는 파트1 연대표 · 모드 창이 먼저 먹었다(버그 리포트 #107).
+            // 파트1 챕터 지도 — 휠로 지도 줌인 · 줌아웃(사용자 요청). 창 · 메뉴 · 대사가 떠 있으면 지나간다.
+            case Win32.WM_MOUSEWHEEL when Part1TitleScr.ChapterOnTop && !DragScroll.AnyToolWindow() && !Sys.SystemOpen && !SlotsScr.SlotsOpen && !JobTree._open && !PartyTable._open
+                                          && Part1TitleScr.Chapter.OnWheel((short)(((long)wParam >> 16) & 0xFFFF) / 120, _mouse.X, _mouse.Y):
+                return IntPtr.Zero;
             case Win32.WM_MOUSEWHEEL when _keysOpen:
                 ScrollKeys(-(short)(((long)wParam >> 16) & 0xFFFF) / 120);   // 단축키 목록을 굴린다
                 return IntPtr.Zero;

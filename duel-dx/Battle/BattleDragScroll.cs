@@ -105,7 +105,8 @@ internal sealed class BattleDragScroll(GameWindow host)
         }
         if (_chapter)
         {
-            if (host.Part1TitleScr.ChapterOnTop) host.Part1TitleScr.Chapter.DragCamera((int)Math.Round(_camX0 - ox), (int)Math.Round(_camY0 - oy));
+            double sc = host.Part1TitleScr.Chapter._scale;   // 지도 배율 — 커서 밑 자리가 그대로 따라오게
+            if (host.Part1TitleScr.ChapterOnTop) host.Part1TitleScr.Chapter.DragCamera((int)Math.Round(_camX0 - ox / sc), (int)Math.Round(_camY0 - oy / sc));
             return;
         }
         var b = host.Btl;
@@ -163,7 +164,7 @@ internal sealed class BattleDragScroll(GameWindow host)
         host.Part1TitleScr.ChapterOnTop && !AnyToolWindow() && host.Part1TitleScr.Chapter.DragScrollAllowed(bx, by);
 
     /// <summary>메뉴 막대에서 여는 창(맨 위에 그린다)이 떠 있나 — 그 위의 누름은 끌기가 아니다.</summary>
-    private bool AnyToolWindow() =>
+    internal bool AnyToolWindow() =>
         host.NotesScr.Open || host.ConsentScr.Open || host.SettingsScr._open || host.TimedEditScr._open || host.DevScr._open
         || host.StatsScr._open || host.SkillBookScr._open || host.Part1TablesOpen
         || host.ItemBookScr._open || host.CharEditScr._open || host.LegionEditScr._open || host.TuningScr._tuningOpen || host._keysOpen;
