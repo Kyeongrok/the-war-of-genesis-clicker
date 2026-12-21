@@ -293,7 +293,8 @@ internal sealed class Part1TimelineScreen(GameWindow host, Part1TitleScreen shel
                 host.UiText(e.Name, ox + x - nw / 2, y - nh / 2, color, 12);
             }
             if (done) host.UiText("✓", ox + x - CellW / 2 - 4, y - 8, 0xFFFFE080, 12);
-            if (e.ChapterId == host.Part1.ChapterId) host.UiStroke(ox + x - CellW / 2, y - CellH / 2, CellW, CellH, 0xFFFFE080);
+            // 지금 하는 챕터 테두리 — 끝낸 챕터는 다음 챕터를 고를 때까지 ChapterId 에 남아 있어 ✓ 위에 테두리가 그려졌다(사용자 보고). 끝냈으면 안 그린다.
+            if (e.ChapterId == host.Part1.ChapterId && !done) host.UiStroke(ox + x - CellW / 2, y - CellH / 2, CellW, CellH, 0xFFFFE080);
         }
         var (bx, by, bn) = Back[0];
         shell.DrawButton(ox + bx, oy + by, Part1TitleScreen.ButtonW, Part1TitleScreen.ButtonH, bn, _hover == ButtonHit);
