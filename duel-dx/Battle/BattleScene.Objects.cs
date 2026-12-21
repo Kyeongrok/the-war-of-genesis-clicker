@@ -1021,6 +1021,7 @@ internal sealed unsafe partial class BattleScene
                     : o.Record.ItemId > 0 ? (db.Items.GetValueOrDefault(o.Record.ItemId) is { } item ? db.T(item.NameId) : $"아이템 {o.Record.ItemId}")
                     : o.Record.Gold > 0 ? $"{o.Record.Gold} GP" : "비어 있음")).ToList();
         rows = [.. rows.OrderBy(r => r.Opened).ThenBy(r => r.Row).ThenBy(r => r.Col)];
+        if (rows.Count == 0) return;   // 상자가 없는 판이면 「상자 없음」 줄도 안 띄운다(사용자 요청)
         var lines = new List<(string Text, uint Color)>
         {
             (rows.Count == 0 ? "상자 없음" : $"상자 {rows.Count(r => !r.Opened)}/{rows.Count}", 0xFFFFE070),

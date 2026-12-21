@@ -32,6 +32,9 @@ internal sealed unsafe partial class BattleScene
 
     /// <summary>층 색 원값 — 이동 층 2 (100,100,255) · 사거리 층 12 (255,100,40) · 효과 범위 층 0 (255,170,40). 화면에는 × 칸밝기/256 을 더한다.</summary>
     internal const uint MoveLayer = 0x6464FF, RangeLayer = 0xFF6428, SplashLayer = 0xFFAA28;
+
+    /// <summary>제자리 공격 칸의 빨강 — 사거리 칸(<see cref="RangeLayer"/>)보다 초록 · 파랑을 빼 더 짙다(<see cref="MoveRange.Stand"/>).</summary>
+    internal const uint StandLayer = 0xFF1400;
     /// <summary>닿을 수 있는 오브젝트 칸(층 1) — 노랑 (255,255,20). 겹치면 이동 칸보다 먼저 칠한다(분석-UI 「칸 깃발」).</summary>
     internal const uint ObjectLayer = 0xFFFF14;
     internal const double RangeWaveCellsPerSecond = 30;
@@ -42,6 +45,9 @@ internal sealed unsafe partial class BattleScene
         public int[] Cost { get; } = cost;
         public int[] Prev { get; } = prev;
         public bool[] Red { get; } = red;
+
+        /// <summary>움직이지 않고 지금 자리에서 기본 공격이 닿는 칸 — 사거리 칸 가운데 이 칸은 더 진하게 칠한다(사용자 요청). 없으면 null.</summary>
+        public bool[]? Stand { get; init; }
 
         public bool CanReach(int index) => (uint)index < Cost.Length && Cost[index] != int.MaxValue;
 
@@ -359,7 +365,20 @@ internal sealed unsafe partial class BattleScene
                     }
             }
         }
-        return new MoveRange(costs, prev, red) { Width = host.Cols };
+        // 제자리 공격 칸 — 서 있는 칸에서 기본 공격이 닿는 칸(빨강과 같은 판정, 움직이지 않을 때).
+        bool[]? stand = null;
+        if (redAllowed && Work(c.BasicWorkId) is { } basic0 && InBounds(unit.Col, unit.Row))
+        {
+            stand = new bool[n];
+            int reach0 = Math.Max(1, RangeMaxOf(basic0, unit) / 2);
+            for (int ay = unit.Row - reach0; ay <= unit.Row + reach0; ay++)
+                for (int ax = unit.Col - reach0; ax <= unit.Col + reach0; ax++)
+                {
+                    if (!InBounds(ax, ay) || ax == unit.Col && ay == unit.Row) continue;
+                    if (InWorkRange(basic0, unit.Col, unit.Row, ax, ay, unit)) stand[ay * host.Cols + ax] = true;
+                }
+        }
+        return new MoveRange(costs, prev, red) { Width = host.Cols, Stand = stand };
     }
 
     /// <summary>파트1 판에서 나는 유닛이면 그 인물 레코드(탈것이면 탈것의 것) — 칸 12(유닛 <c>+0xba</c>) ≠ 0. 아니면 null.</summary>
@@ -506,11 +525,12 @@ internal sealed unsafe partial class BattleScene
                 // 대상을 딱히 고르는 중이 아니어도 사거리 빨강은 늘 파랑과 함께 뜬다 — 사용자가 원본에서
                 // 직접 본 그대로다("aiming일 때만 빨강"으로 좁혔던 이전 판단은 상태 번호를 오독한 것으로 보인다:
                 // 같은 파일 안에서도 상태 12를 "어빌리티"(97줄 언저리)와 "그냥 걷기"(여기)로 서로 다르게 적어 놨었다).
-                uint layer = touchable.Contains(i) ? ObjectLayer : range.Cost[i] != int.MaxValue ? MoveLayer : range.Red[i] ? RangeLayer : 0;
+                bool stand = range.Stand is { } st && st[i] && !touchable.Contains(i) && range.Cost[i] == int.MaxValue && range.Red[i];   // 이동 칸(파랑)은 그대로 — 사거리 빨강 가운데서만
+                uint layer = touchable.Contains(i) ? ObjectLayer : stand ? StandLayer : range.Cost[i] != int.MaxValue ? MoveLayer : range.Red[i] ? RangeLayer : 0;
                 if (layer == 0 || occlude && Part1Occlusion.Hidden(col, row)) continue;
-                PaintCell(col, row, layer);
+                PaintCell(col, row, layer);   // 움직이지 않고 칠 수 있는 칸은 더 짙은 빨강(StandLayer — 파랑 칸이어도)
                 // 테두리 집합 — 이동(손댈 물체 칸도 걸어가 닿으니 이동 쪽) 1 · 사거리 2.
-                if (edges != null) edges[i] = (byte)(layer == RangeLayer ? 2 : 1);
+                if (edges != null) edges[i] = (byte)(layer is RangeLayer or StandLayer ? 2 : 1);
             }
         if (edges != null)
         {

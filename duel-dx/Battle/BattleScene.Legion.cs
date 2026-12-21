@@ -739,8 +739,17 @@ internal sealed unsafe partial class BattleScene
         var approached = new HashSet<int>();
         foreach (var walker in host._units)
             if (walker.Alive && walker.Path.Count > 0) { var (lc, lr) = walker.Path.Last(); approached.Add(lr * host.Cols + lc); }
+        // 대장이 친 대상이 이미 쓰러졌으면(이번 공격으로 죽을 것 포함) 그 자리를 치지 않는다 — 부하마다 공격 가능 범위 안에서
+        // HP 가 가장 낮은 적을 친다(사용자 요청: 죽은 적을 때리는 헛손질). 칠 적이 없으면 그냥 쉰다(죽은 자리로 다가가지 않는다).
+        var leaderUnit = (uint)leaderIndex < (uint)host._units.Length ? host._units[leaderIndex] : null;
+        bool targetGone = !allyPass && walk && target != leaderUnit && (!target.Alive || target.Hp <= 0 || dying.Contains(target));
         foreach (var follower in FollowersOf(leaderIndex))
         {
+            if (targetGone)
+            {
+                if (follower.Data is { } gc && !follower.IsBusy && follower.OnField && follower.Hp > 0) RetargetLowest(follower, gc, dying, approached);
+                continue;
+            }
             // 걷는 부하는 UseWorkRoutine 첫머리(WaitFollowersStopped)가 이미 세웠다 — 여기서 바쁜 건 동작 중인 부하뿐.
             if (follower.Data is not { } c || follower.IsBusy || !follower.OnField || follower.Hp <= 0) continue;   // 판 밖·쓰러질 부하는 뺀다
             // 부하 겨냥(0x1005e4d0, ba-20 Q2 = N11): 갈 수 있는 칸(층 2) + 그 칸들의 사거리(층 12)를 <b>한 번에</b> 채점한다 —
@@ -788,6 +797,35 @@ internal sealed unsafe partial class BattleScene
             PayFollowerWalk(follower, near, go);
             host.PlayWalkSound(follower);
             _followerTarget[follower] = (go % host.Cols, go / host.Cols);
+        }
+    }
+
+    /// <summary>
+    /// 대장 대상이 쓰러진 뒤의 부하 한 명 — 갈 수 있는 칸 + 사거리 안의 적 가운데 HP 가 가장 낮은 적을 친다(걸어가야 하면 걸어가서).
+    /// 쓰러질 적(<paramref name="dying"/>)은 안 고른다. 칠 적이 없으면 아무것도 안 한다.
+    /// </summary>
+    private void RetargetLowest(UnitState follower, CharacterData c, List<UnitState> dying, HashSet<int> approached)
+    {
+        int fi = Array.IndexOf(host._units, follower), here = follower.Row * host.Cols + follower.Col;
+        var foes = host._units.Where(u => u.Alive && u.OnField && u.Hp > 0 && u.Data != null && !dying.Contains(u) && Hostile(follower, u))
+                              .OrderBy(u => u.Hp).ThenBy(u => Math.Abs(u.Col - follower.Col) + Math.Abs(u.Row - follower.Row)).Take(8).ToList();
+        if (foes.Count == 0) return;
+        foreach (var work in FollowerWorks(c))
+        {
+            if (!CanAfford(follower, work) || ComputeRange(follower, work.Id) is not { } range) continue;
+            foreach (var foe in foes)
+            {
+                if (BestUse(fi, work, range, anchor: (foe.Col, foe.Row), taken: approached) is not { } use) continue;
+                if (LiveUnitAt(use.Col, use.Row) != foe) continue;   // 그 적을 겨누는 칸이 아니면(다른 적 · 빈 칸) 다음 적
+                if (use.Stand == here) { FollowerStrike(follower, work, use.Col, use.Row, dying); return; }
+                foreach (var step in range.PathTo(use.Stand)) follower.Path.Enqueue(step);
+                PayFollowerWalk(follower, range, use.Stand);
+                host.PlayWalkSound(follower);
+                _followerTarget[follower] = (use.Stand % host.Cols, use.Stand / host.Cols);
+                _followerStrikes.Add((follower, work, use.Col, use.Row));
+                approached.Add(use.Stand);
+                return;
+            }
         }
     }
 
