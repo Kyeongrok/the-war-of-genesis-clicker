@@ -46,6 +46,17 @@ internal sealed unsafe partial class BattleScene
     /// <summary>파트1 Attack.dat — 무기 덧효과 이름을 찾는다(틀마다 읽지 않게 한 번만).</summary>
     private static IReadOnlyList<Part1Attack>? _part1AttackList;
 
+    /// <summary>파트1 — 이 적을 쓰러뜨리면 받을 경험치 「+N」(받는 이: 차례인 내 파트1 인물, 없으면 첫 내 인물). 받을 이가 없으면 null.</summary>
+    private string? Part1KillExpPreview(UnitState victim)
+    {
+        if (Part1.Fighter(victim) is not { } v) return null;
+        static bool Earner(UnitState u) => u.Alive && u.Side == 4 && u.ChrCode - Part1Game.ChrBase is >= 0 and < 106;
+        var who = (uint)_turn < (uint)host._units.Length && Earner(host._units[_turn]) ? host._units[_turn] : host._units.FirstOrDefault(Earner);
+        if (who == null || Part1.Fighter(who) is not { } k) return null;
+        var (exp, _) = Part1Combat.KillReward(v.Chr.Experience, k.Chr.Experience, k.Stat(Part1Chr.Luck));
+        return $"+{exp}";
+    }
+
     internal void DrawUnitInfo()
     {
         if (!InfoOpen || host._db is not { } db || host._units[_infoUnit] is not { Data: { } c } unit) return;
@@ -65,7 +76,10 @@ internal sealed unsafe partial class BattleScene
         if (host._scene.IsPart1 && Part1.Fighter(unit)?.Weapon1 is { } weapon && weapon.ProcAttack() is { Attack: > 0 } proc
             && Part1Attack.ById(_part1AttackList ??= Part1Attack.LoadAll(), proc.Attack) is { } procAttack)
             abilities.Add($"{procAttack.Name}(무기 · 치명 {weapon.Critical}%)");
-        int h =InfoH + (effects.Count > 0 ? effects.Count * EffectLineH + 6 : 0) + (abilities.Count > 0 ? abilities.Count * EffectLineH + 22 : 0);
+        // 파트1 은 상태이상 아이콘 칸(EMPTY 셋)을 안 그린다(사용자 요청) — 걸린 것은 아래 글 줄로 보인다.
+        bool p1 = host._scene.IsPart1;
+        int boxCut = p1 ? 36 : 0;
+        int h = InfoH - boxCut + (effects.Count > 0 ? effects.Count * EffectLineH + 6 : 0) + (abilities.Count > 0 ? abilities.Count * EffectLineH + 22 : 0);
         y = Math.Min(y, host._camY + host.ViewHeight - h);
 
         // 원본 창 틀 — 제목줄에 이름(분석-시스템메뉴 「메시지 창 틀」)
@@ -77,7 +91,9 @@ internal sealed unsafe partial class BattleScene
         Centre(db.FamilyName(c), x, y + 36, White);
         Rule(x, y + 58);
         Row(db.T(160), c.Level.ToString(), y + 68);
-        Row(db.T(161), c.Exp.ToString(), y + 84);
+        // 파트1 적 — 경험치 대신 쓰러뜨리면 받을 경험치(차례인 내 인물 기준, 없으면 첫 내 인물, 사용자 요청).
+        if (p1 && !unit.IsAlly && Part1KillExpPreview(unit) is { } kill) Row("처치 EXP", kill, y + 84);
+        else Row(db.T(161), c.Exp.ToString(), y + 84);
         Rule(x, y + 106);
         // 보정(장비 + 장착 어빌리티 + 유닛 가감)이 0 보다 크면 "%d/%d(+%d)"(0x1016f200), 아니면 "%d/%d"(0x1016f1ec) — Status 창과 같은 값.
         static string WithBonus(int now, int max, int bonus) => bonus > 0 ? $"{now}/{max}(+{bonus})" : $"{now}/{max}";
@@ -94,6 +110,8 @@ internal sealed unsafe partial class BattleScene
         Row(db.T(158), rdp.ToString(), y + 212);
 
         // 상태이상 칸 셋 — 원본처럼 Obs 0489 아이콘 한 장씩, 빈 칸은 모션 0(「EMPTY」 판)이다(분석-전투 창 228).
+        if (!p1)
+        {
         host.UiFill(x + 6, y + 228, InfoW - 12, 34, StatusScreen.BoxBg);
         host.UiStroke(x + 6, y + 228, InfoW - 12, 34, StatusScreen.BoxLine);
         // 아이콘 기준점은 그림 <b>가운데</b>다(스테이터스 창도 가운데 자리로 찍는다) — 왼쪽 위 자리로 찍어 칸 밖으로 반쯤 삐져나왔다(사용자 보고).
@@ -101,11 +119,12 @@ internal sealed unsafe partial class BattleScene
         // → 본문 (26 + 43i, 248)(0x100d5437~0x100d54dd, 감사4 I4).
         for (int i = 0; i < 3; i++)
             host.StatusScr.DrawAilmentIcon(unit, i, x + 26 + 43 * i, y + 248);
+        }
         for (int i = 0; i < effects.Count; i++)
-            host.UiText(effects[i], x + 10, y + 268 + i * EffectLineH, 0xFFFFE070, 11f);
+            host.UiText(effects[i], x + 10, y + 268 - boxCut + i * EffectLineH, 0xFFFFE070, 11f);
         if (abilities.Count > 0)
         {
-            int ay = y + 268 + (effects.Count > 0 ? effects.Count * EffectLineH + 6 : 0);
+            int ay = y + 268 - boxCut + (effects.Count > 0 ? effects.Count * EffectLineH + 6 : 0);
             Rule(x, ay);
             for (int i = 0; i < abilities.Count; i++)
                 host.UiText(abilities[i], x + 10, ay + 6 + i * EffectLineH, 0xFFB0D8FF, 11f);
