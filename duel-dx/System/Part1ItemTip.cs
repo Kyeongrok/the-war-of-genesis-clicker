@@ -49,6 +49,7 @@ internal static class Part1ItemTip
 
         var bonus = new List<string>();
         var effects = new List<string>();
+        var granted = new List<int>();   // 이 장비로 쓸 수 있게 되는 어빌리티 — 효과 줄 아래에 그 설명을 붙인다(사용자 요청: 아이스 써크렛의 아이스 실드)
         foreach (var (code, value) in item.Bonuses)
         {
             switch (code)
@@ -89,7 +90,10 @@ internal static class Part1ItemTip
                 case 107: effects.Add("모든 상태이상 치료"); break;
                 default:
                     if (Part1Bonus.UnlockedAbility(code) is > 0 and var ability && Part1Ability.ById(Part1Ability.LoadAll(), ability) is { } ab)
+                    {
                         effects.Add($"「{ab.Name}」 사용 가능");
+                        granted.Add(ability);
+                    }
                     break;
             }
         }
@@ -100,6 +104,15 @@ internal static class Part1ItemTip
         if (stats.Count > 0) lines.Add(string.Join(" · ", stats));
         if (bonus.Count > 0) lines.Add(string.Join(" · ", bonus));
         if (effects.Count > 0) lines.Add(string.Join(" · ", effects));
+        // 쓸 수 있게 되는 어빌리티의 설명 — 어빌리티 창과 같은 글(Part1AbilityTip, Lv 1). 첫 줄(이름 · 레벨)은 「「이름」 —」 머리로 바꾼다.
+        foreach (int ability in granted)
+            if (Part1AbilityTip.Text(ability, 1) is { } abTip && abTip.Split("$n") is { Length: > 1 } abLines)
+            {
+                string name = Part1Ability.ById(Part1Ability.LoadAll(), ability)?.Name ?? "";
+                lines.Add($"「{name}」 — {abLines[1]}");
+                for (int i = 2; i < abLines.Length; i++)
+                    if (!abLines[i].StartsWith("다음 Lv") && !abLines[i].StartsWith("최대 레벨")) lines.Add("   " + abLines[i]);
+            }
         if (item.Price > 0) lines.Add($"값 {item.Price} eld");
         return string.Join("$n", lines);
     }
