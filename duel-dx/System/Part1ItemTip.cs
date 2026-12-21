@@ -65,13 +65,13 @@ internal static class Part1ItemTip
                 case >= Part1Bonus.FireResist and <= Part1Bonus.DarkResist:
                     // 저항 칸(10 이 보통)에 더한다 — 음수일수록 덜 받는다.
                     // 받는 피해 배율은 저항 ÷ 10(보통 10 = 100%)이다 — 전에는 더하는 값만 「회복 피해 −200%」로 적어 뜻을 알 수 없었다(사용자 보고, 진주 반지).
-                    // 보통(10)에서 바뀐 배율로 적고, 0 아래면 그 속성 공격을 받으면 오히려 회복한다.
+                    // 보통(10)에서 바뀐 배율로 적는다. 0 이하면 피해가 0 이다(Part1Rules 가 Math.Max(0, …) — 흡수해 회복하지는 않는다).
+                    // 회복 속성(4) 공격은 적이 쓴 썬라이트뿐이다 — 힐 · 힐윈드 · 블래스 · 큐어도 속성 4 지만 회복 셈(식 6)은 저항을 안 본다(사용자 질문).
                     {
-                        string el = ElementNames[code - Part1Bonus.FireResist + 1];
+                        int el = code - Part1Bonus.FireResist + 1;
+                        string name = el == 4 ? "회복 속성(적의 썬라이트)" : $"{ElementNames[el]} 속성";
                         int after = (10 + value) * 10;
-                        bonus.Add(after < 0 ? $"{el} 속성 피해를 흡수 (받는 피해 100% → 회복 {-after}%)"
-                            : after == 0 ? $"{el} 속성 피해 무효 (100% → 0%)"
-                            : $"{el} 속성으로 받는 피해 100% → {after}%");
+                        bonus.Add(after <= 0 ? $"{name} 피해 무효 (100% → 0%)" : $"{name}으로 받는 피해 100% → {after}%");
                     }
                     break;
                 case >= 213 and <= 215: effects.Add($"무기에 {ElementNames[code - 212]} 속성"); break;
