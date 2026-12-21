@@ -1063,8 +1063,29 @@ internal sealed unsafe partial class StatusScreen(GameWindow host)
     /// 설명 창(원본 <c>0x10042c00</c> → <c>0x100429a0</c>) — 게임 공통 틀(Obs 0970)이고 제목줄이 없다.
     /// 크기 = 글 + 56, 글은 흰색 가운데, <c>$n</c> 에서 줄을 바꾼다. 자리는 마우스 + (16,16) 을 화면(<paramref name="areaX"/>… 네모) 안으로 밀어 넣은 곳.
     /// </summary>
+    /// <summary>설명 글 안의 얼굴 줄 표지 — 「표지 + 인물 번호,번호」 줄은 글 대신 맨 아래에 작은 얼굴로 그린다(장비할 수 있는 동료).</summary>
+    internal const string FacesMark = "\u0001faces:";
+
+    private const int TipFace = 26;
+
     internal void DrawDescriptionTip(string text, int mx, int my, int areaX, int areaY, int areaW, int areaH)
     {
+        // 얼굴 줄을 떼어 둔다.
+        var faces = new List<SpriteFrame>();
+        int mark = text.IndexOf(FacesMark, StringComparison.Ordinal);
+        if (mark >= 0)
+        {
+            int end = text.IndexOf("$n", mark, StringComparison.Ordinal);
+            string list = end < 0 ? text[(mark + FacesMark.Length)..] : text[(mark + FacesMark.Length)..end];
+            text = (text[..mark] + (end < 0 ? "" : text[(end + 2)..])).TrimEnd();
+            while (text.EndsWith("$n")) text = text[..^2];
+            foreach (string c in list.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                if (int.TryParse(c, out int code) && Part1Chr.Load(code - Part1Game.ChrBase) is { } raw
+                    && host.Part1.FaceObs(host.Part1.Apply(raw)) is > 0 and var obs && host.UiFor(obs)?.FrameAt(0, 0) is { } f)
+                    faces.Add(f);
+        }
+        const string facesLabel = "장비 가능";
+        int facesH = faces.Count > 0 ? TipFace + 10 : 0;
         // 네모는 보이는 화면 안으로 좁힌다 — 창(Status)이 화면보다 크면 설명 창이 화면 밖으로 잘렸다(사용자 보고 st-11).
         int right = Math.Min(areaX + areaW, host._camX + host.ViewWidth), bottom = Math.Min(areaY + areaH, host._camY + host.ViewHeight);
         areaX = Math.Max(areaX, host._camX);
@@ -1096,6 +1117,7 @@ internal sealed unsafe partial class StatusScreen(GameWindow host)
         // 제목만 한 줄이고 몸이 없으면(짧은 알림) 제목 꼴만.
         int tw = 0;
         foreach (var (l, p) in lines) tw = Math.Max(tw, host.UiGetText(l, StatusWhite, p == 0 ? 13f : StatusFont).W);
+        if (faces.Count > 0) tw = Math.Max(tw, host.UiGetText(facesLabel, StatusWhite, 10f).W + 8 + faces.Count * (TipFace + 3));
         var body = lines.Skip(1).ToList();
         bool hasDetail = body.Any(l => l.Part == 2);
         int bodyH = body.Count * lh + (hasDetail ? gap : 0);
@@ -1112,10 +1134,24 @@ internal sealed unsafe partial class StatusScreen(GameWindow host)
             bodyH = shownRows * lh + (hasDetail ? gap : 0);
         }
         int head = titled ? titleH + gap : 0;
-        int w = tw + pad * 2, h = pad * 2 + (titled ? titleH : 0) + (body.Count > 0 ? (titled ? gap : 0) + bodyH : -4);
+        int w = tw + pad * 2, h = pad * 2 + (titled ? titleH : 0) + (body.Count > 0 ? (titled ? gap : 0) + bodyH : -4) + facesH;
         int x = Math.Clamp(mx + 16, areaX + 1, Math.Max(areaX + 1, areaX + areaW - 1 - w));
         int y = Math.Clamp(my + 16, areaY + 1, Math.Max(areaY + 1, areaY + areaH - 1 - h));
         host.UiFrame(x, y, w, h);
+        if (faces.Count > 0)
+        {
+            int fy = y + h - pad - TipFace;
+            host.UiFill(x + pad, fy - 6, w - pad * 2, 1, 0x50C0C8E0);
+            int lw = host.UiGetText(facesLabel, StatusWhite, 10f).W;
+            host.UiText(facesLabel, x + pad, fy + (TipFace - 14) / 2, 0xFFA8D8FF, 10f);
+            int fx = x + pad + lw + 8;
+            foreach (var f in faces)
+            {
+                TipFaceImg(f, fx, fy, TipFace, TipFace);
+                host.UiStroke(fx, fy, TipFace, TipFace, 0xFF8098C8);
+                fx += TipFace + 3;
+            }
+        }
         int ly = y + pad;
         if (titled)
         {
@@ -1141,6 +1177,15 @@ internal sealed unsafe partial class StatusScreen(GameWindow host)
             if (first > 0) host.UiText("▲", x + w - pad - 8, y + pad + head, 0xA0C0C8E0, 9f);
             if (first + shownRows < body.Count) host.UiText("▼", x + w - pad - 8, y + h - pad - 10, 0xA0C0C8E0, 9f);
         }
+    }
+
+    private void TipFaceImg(SpriteFrame f, int x, int y, int w, int h)
+    {
+        if (f.W == 0 || f.H == 0) return;
+        if (!host._hiResUi) { host.BlitScaled(f, x, y, w, h); return; }
+        double scale = Math.Min((double)w / f.W, (double)h / f.H);
+        int dw = Math.Max(1, (int)(f.W * scale)), dh = Math.Max(1, (int)(f.H * scale));
+        host.Hi.DrawImage(f.Px, f.W, f.W, f.H, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
     }
 
     /// <summary>설명 창이 굴리는 글과 그 글이 처음 뜬 때 — 다른 글로 바뀌면 처음부터 굴린다.</summary>

@@ -36,15 +36,19 @@ internal static class Part1ItemTip
     {
         if (item == null || item.Type is 0 or 19 or 20 or 21 or 24 or 25) return null;
         var items = Part1Tables.Items;
-        var names = new List<string>();
-        foreach (int code in members.Distinct())
+        var codes = new List<int>();
+        var list = members.Distinct().ToList();
+        if (list.Count == 0) list = [.. host.Part1.GroupMembers().Distinct()];   // 나갈 팀이 없으면 무리 · 일행(전직 트리와 같다)
+        if (list.Count == 0) list = [.. host.Part1.Party.Distinct()];
+        foreach (int code in list)
         {
             if (Part1Chr.Load(code - Part1Game.ChrBase) is not { } raw) continue;
             var chr = host.Part1.Apply(raw);
             var eq = chr.Equipment;
-            if (Enumerable.Range(0, Math.Min(5, eq.Length)).Any(slot => item.CanEquipFreeingHand(chr, slot, eq, items))) names.Add(chr.Name);
+            if (Enumerable.Range(0, Math.Min(5, eq.Length)).Any(slot => item.CanEquipFreeingHand(chr, slot, eq, items))) codes.Add(code);
         }
-        return names.Count > 0 ? $"장비할 수 있는 동료: {string.Join(" · ", names)}" : "지금 팀에 장비할 수 있는 동료가 없다";
+        // 이름 대신 작은 얼굴 줄(사용자 요청) — 설명 창(StatusScreen.DrawDescriptionTip)이 이 표지를 얼굴로 그린다.
+        return codes.Count > 0 ? StatusScreen.FacesMark + string.Join(",", codes) : "지금 팀에 장비할 수 있는 동료가 없다";
     }
 
     /// <summary>설명 글에 <see cref="Equippers"/> 줄을 덧붙인다(덧붙임 칸 — 빈 줄 뒤).</summary>
@@ -52,6 +56,7 @@ internal static class Part1ItemTip
     {
         if (Text(item) is not { } tip) return null;
         if (Equippers(host, item, members) is not { } who) return tip;
+        if (who.StartsWith(StatusScreen.FacesMark)) return tip + "$n" + who;   // 얼굴 줄은 설명 창 맨 아래에 따로 그린다
         return tip.Contains("$n$n") ? tip + "$n" + who : tip + "$n$n" + who;   // 덧붙임 칸이 이미 있으면 그 끝에
     }
 

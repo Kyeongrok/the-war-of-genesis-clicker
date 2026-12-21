@@ -1268,23 +1268,7 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
         _mode = Mode.Move;
         _hover = -1;
         _moveAim = -1;
-        RevealTargets();
-    }
-
-    /// <summary>
-    /// 이동 고르기를 열 때 팀 자리와 갈 곳이 다 보이게 화면을 민다(리메이크 편의 — 원본은 마우스 쪽 이웃 하나에 고리를 둔다).
-    /// 챕터 20 처음 화면(385, 397)에서는 솔즈베리다리(398, 450)가 왼위 지역 띠 밑에 가려 고리가 띠 아래 반쯤 숨었다(사용자 보고).
-    /// </summary>
-    private void RevealTargets()
-    {
-        if (_chapter is not { } chapter || _party < 0 || _party >= chapter.Places.Count) return;
-        var points = MoveTargets().Append(_party).Select(n => Center(chapter.Places[n])).ToList();
-        int minX = points.Min(p => p.X), maxX = points.Max(p => p.X), minY = points.Min(p => p.Y), maxY = points.Max(p => p.Y);
-        var (_, _, w, h) = MapView();
-        int left = 40, right = w - 140, top = 100, bottom = h - 40;   // 띠(152×64) · 오른쪽 단추(오른끝 − 120 ~) · 아래 안내 글을 비킨다
-        int dx = minX - _cam.X < left ? minX - left - _cam.X : maxX - _cam.X > right ? maxX - right - _cam.X : 0;
-        int dy = minY - _cam.Y < top ? minY - top - _cam.Y : maxY - _cam.Y > bottom ? maxY - bottom - _cam.Y : 0;
-        if (dx != 0 || dy != 0) Scroll(dx, dy);
+        // 갈 곳은 표시만 하고 화면은 밀지 않는다(사용자 요청 — 전에는 RevealTargets 로 갈 곳이 다 보이게 밀었다).
     }
 
     /// <summary>
