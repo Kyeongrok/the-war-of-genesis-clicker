@@ -15,7 +15,7 @@ namespace DuelDx;
 /// <param name="GameSpeed">게임 속도 % — 100 이 원본(33ms 타이머 = 30틱/초, <c>0x100081f0</c>). 150·200 이면 모션·걷기·이펙트가 그만큼 빨리 돈다(사용자 요청).</param>
 /// <param name="TalkPauseSeconds">대사와 대사 사이의 멈춤(행동 2, 보통 1초 — 클릭 뒤 배경만 보이는 틈)을 몇 초로 줄일지. 음수면 원본대로 스크립트 값.
 /// 스크립트 값보다 길게는 안 늘린다. 기본 0.1초(사용자 요청).</param>
-/// <param name="ShowSceneTag">화면 왼쪽 아래에 지금 장면 번호(Fld·Btl·Chp, 사건·줄)를 보일지 — 대화할 때 짚기 쉽게(사용자 요청, 기본 켬).</param>
+/// <param name="SceneTagOn">화면 왼쪽 아래에 지금 장면 번호(Fld·Btl·Chp, 사건·줄)를 보일지 — 대화할 때 짚기 쉽게(사용자 요청). 기본 끔(사용자 요청) — 옛 이름 ShowSceneTag 는 늘 true 로 적혀 있어 이름을 바꿔 모두 꺼진 채로 시작한다.</param>
 /// <param name="SoulWeight">일반 공격 소울 기여도 % — 100 이 원본(모드 &gt; 조정, GameWindow.Tuning.cs).</param>
 /// <param name="Difficulty">난이도 — 0 보통(원본) · 1 어려움 · 2 매우 어려움(GameWindow.Difficulty.cs).</param>
 /// <param name="DropExpOnJobChange">전직할 때 남은 EXP 를 비울지 — 원본은 비운다. 기본은 남긴다(사용자 요청: 「경험치 없애는 건 모드에 넣고 기본은 안 없애는 걸로」).
@@ -64,7 +64,7 @@ namespace DuelDx;
 internal sealed record UserSettings(bool AllyAi = true, bool ShowGrid = false, bool ShowGauges = false, int ZoomPercent = 0,
                                     int ViewW = 1280, int ViewH = 960, bool ShowHints = true, bool ShowLevelUp = true,
                                     bool DropExpOnJobChange = false, bool ShowStatusBar = false, int GameSpeed = 100,
-                                    double TalkPauseSeconds = 0.1, bool ShowSceneTag = true, bool ShowChestContents = false,
+                                    double TalkPauseSeconds = 0.1, bool SceneTagOn = false, bool ShowChestContents = false,
                                     bool FullSoulAtStart = false, int Difficulty = 0, int SoulWeight = 100,
                                     int BgmVolume = 90, int SeVolume = 100, bool BgmOn = true, bool TalkFillFirst = true,
                                     bool SkipEnemyAction = true, bool SendStats = true, string StatsAskedAt = "", bool PlanetMarks = true,

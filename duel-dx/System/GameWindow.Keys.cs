@@ -467,7 +467,7 @@ internal sealed unsafe partial class GameWindow
     internal double _talkPauseSeconds = UserSettings.Current.TalkPauseSeconds;
 
     /// <summary>화면 왼쪽 아래 장면 번호를 보이나 — 설정 > 장면 번호 보이기.</summary>
-    internal bool _showSceneTag = UserSettings.Current.ShowSceneTag;
+    internal bool _showSceneTag = UserSettings.Current.SceneTagOn;
 
     /// <summary>그 값에 해당하는 메뉴 줄 — 목록에 없는 값(settings.json 을 손으로 고친 것)이면 −1(아무 줄도 체크 안 함).</summary>
     internal static int TalkPauseIndex(double seconds) =>
