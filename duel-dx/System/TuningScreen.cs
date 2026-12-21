@@ -260,6 +260,7 @@ internal sealed unsafe class TuningScreen(GameWindow host)
         ("행성에 할 일 표시", "전투·이야기 장소가 있는 행성에 노란 점", MenuPlanetMarks, host._planetMarks),
         ("파트1 지도 길목 표시", "사건이 걸린 표지 없는 길목에 이름과 느낌표(원본에 없음)", MenuPart1RouteMarks, host._part1RouteMarks),
         ("파트1 이동 후보지 표시", "지도에서 이동을 고를 때 갈 수 있는 곳을 모두 회색으로(원본에 없음)", MenuPart1MoveCandidates, host._part1MoveCandidates),
+        ("빠른 주문 시전", "마법을 쓰기 전 시전 동작 · 마법진을 2배 빠르게(기술 이펙트는 그대로, 원본에 없음)", MenuQuickCast, host._quickCast),
         ("파트1 할 일 없으면 턴종료 묻기", "이동 뒤 더 움직이거나 들어갈 팀이 없으면 턴종료를 묻는다(원본에 없음)", MenuPart1AskEndTurn, host._part1AskEndTurn),
         ("적 행동 중 클릭으로 건너뛰기", "모션·이펙트를 건너뛰고 결과만 보인다", MenuSkipEnemy, host._skipEnemyAction),
         ("기술 영상 보기", "헬 카이트·진무 천지파열 같은 기술의 영상(원본 폴더에서 튼다)", MenuSkillMovies, host._skillMovies),

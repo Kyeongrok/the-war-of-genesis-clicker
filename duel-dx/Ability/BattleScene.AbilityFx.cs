@@ -195,7 +195,7 @@ internal sealed unsafe partial class BattleScene
         actions is [6, 15, ..] ? 2 : actions is [6, ..] ? 1 : 0;
 
     /// <summary>사슬 한 칸을 튼다 — 동작이면 그 동작, 모션 번호면 그 모션. 붙드는 모션은 <paramref name="holdSeconds"/> 동안 붙든다.</summary>
-    internal void PlayChainStep(UnitState a, int code, double holdSeconds)
+    internal void PlayChainStep(UnitState a, int code, double holdSeconds, double rate = 1)
     {
         if (code >= ActHold)
         {
@@ -206,7 +206,7 @@ internal sealed unsafe partial class BattleScene
             else PlayAction(a, action);
         }
         else if (code >= RawOnce) host.HeavenEarthAb.PlayRawMotion(a, code % RawOnce, loop: code >= RawHold, holdSeconds);
-        else PlayAction(a, DrawnAction(a, code));
+        else PlayAction(a, DrawnAction(a, code), rate);
     }
 
     /// <summary>

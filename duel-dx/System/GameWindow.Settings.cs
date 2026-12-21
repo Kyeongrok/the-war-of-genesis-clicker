@@ -59,6 +59,7 @@ namespace DuelDx;
 /// 제보가 이어져(버그 리포트 #170~#173) 파트1 만 따로 두고 기본 켬. 파트2 는 <c>CoverGhost</c>(기본 끔).</param>
 /// <param name="Part1MoveCandidates">모드 &gt; 편의성 &gt; 파트1 이동 후보지 표시 — 파트1 챕터 지도의 이동 고르기에서, 표지(마우스 쪽 이웃 하나)가 안 선 다른 갈 곳에도 회색 고리와 선을 그릴지(원본에 없음, 사용자 요청, 기본 켬).</param>
 /// <param name="Part1AskEndTurn">모드 &gt; 편의성 &gt; 파트1 할 일 없으면 턴종료 묻기 — 파트1 챕터 지도에서 이동을 마쳤는데 더 움직이거나 들어갈 팀이 없으면 「턴을 종료하시겠습니까?」를 띄울지(원본에 없음, 사용자 요청, 기본 켬).</param>
+/// <param name="QuickCast">모드 &gt; 편의성 &gt; 빠른 주문 시전 — 마법(준비 2·3·5·6)을 쓰기 전 시전 동작과 마법진을 두 배 빠르게 틀지(원본에 없음, 사용자 요청, 기본 끔, BattleScene.CastRate). 기술 이펙트는 그대로.</param>
 /// <param name="Part1PrivateerDays">모드 &gt; 일반 &gt; 사략해적 일수 +10 — 파트1 챕터 4 · 5(사략해적)의 지도 턴 한도를 10 일 늘릴지(버그 리포트 #143, 기본 끔, Part1ChapterScreen.DayLimit).</param>
 internal sealed record UserSettings(bool AllyAi = true, bool ShowGrid = false, bool ShowGauges = false, int ZoomPercent = 0,
                                     int ViewW = 1280, int ViewH = 960, bool ShowHints = true, bool ShowLevelUp = true,
@@ -78,7 +79,7 @@ internal sealed record UserSettings(bool AllyAi = true, bool ShowGrid = false, b
                                     bool MosesWarpMovie = true, bool Part1RouteMarks = true, bool TurnRegenNumbers = true,
                                     bool BrightCellFill = true, bool RangeOutline = false, bool Part1FieldMarks = true,
                                     bool TemperatureDisplay = true, bool TalkWaits = false, bool Part1TurnButtons = true,
-                                    string FontFace = "", bool Part1PrivateerDays = false, bool Part1CoverGhost = true, bool Part1MoveCandidates = true, bool Part1AskEndTurn = true)
+                                    string FontFace = "", bool Part1PrivateerDays = false, bool Part1CoverGhost = true, bool Part1MoveCandidates = true, bool Part1AskEndTurn = true, bool QuickCast = false)
 {
     internal static string FilePath => UserDataFolder.File("settings.json");
 

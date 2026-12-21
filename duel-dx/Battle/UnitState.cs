@@ -224,8 +224,12 @@ internal sealed class UnitState(DemoUnit unit)
         EntryY = Math.Abs(EntryY) <= px ? 0 : EntryY - Math.Sign(EntryY) * px;
     }
 
+    /// <summary>지금 동작을 트는 빠르기 — 1 이 원본, 2 면 컷과 남은 시간이 두 배로 흐른다(빠른 주문 시전, 모드). 동작을 새로 틀면 1 로 돌아간다.</summary>
+    public double AnimRate { get; set; } = 1;
+
     public void PlayAction(int action, double seconds)
     {
+        AnimRate = 1;
         Action = action;
         Motion = -1;
         MotionLoops = false;
@@ -328,8 +332,9 @@ internal sealed class UnitState(DemoUnit unit)
     /// <param name="ticks">이번 프레임에 흐른 틱(초당 30).</param>
     public void Advance(double ticks, double dt)
     {
-        if (!AnimFrozen) AnimTime += dt;
-        if (Action >= 0 && (_actionLeft -= dt) <= 0) { Action = -1; Motion = -1; MotionLoops = false; AnimTime = _idleOffset; }
+        double rate = Action >= 0 ? AnimRate : 1;
+        if (!AnimFrozen) AnimTime += dt * rate;
+        if (Action >= 0 && (_actionLeft -= dt * rate) <= 0) { Action = -1; Motion = -1; MotionLoops = false; AnimTime = _idleOffset; AnimRate = 1; }
         if (!IsMoving || _sliding) return;
         _stepTicks += ticks;
         _progress = Math.Min(1, Math.Floor(_stepTicks) / _stepLength);

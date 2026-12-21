@@ -1501,7 +1501,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
                 bool charging = w.AbilityId is 19 or 20 && actions[step] == 5;
                 var chargeFacing = a.Facing;
                 if (charging && w.AbilityId == 19) a.Facing = Facing.Down;
-                PlayChainStep(a, actions[step], HoldSeconds);
+                PlayChainStep(a, actions[step], HoldSeconds, CastRate(w, actions[step]));
                 if (charging) SpawnSideClones(a, chargeFacing, drift: true);
                 // 비연참 — 원본(0x10080430 단계 0)은 모으기 동작과 함께 등의 불꽃 116:0(z+70, 55틱)을 띄우고 그것이 끝나야(단계 2) 돌진한다.
                 // 그동안 모으기 동작의 마지막 컷을 붙든다(단계 1, 되풀이 1000). 전에는 116 을 돌진할 때 띄우고 모으기 동작(7틱)만 기다려
@@ -1552,7 +1552,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
             }
             else if (step < actions.Length && step >= preludeSteps)
             {
-                PlayAction(a, DrawnAction(a, actions[step]));
+                PlayAction(a, DrawnAction(a, actions[step]), CastRate(w, actions[step]));
                 if (w.AbilityId == 20 && actions[step] == 12) SpawnSideClones(a, a.Facing, drift: false);   // 소닉 블레이드 — 베는 동안 분신 둘이 ±40 에 선다(0x1008ae60)
                 // 「연」은 원본 핸들러가 판정을 따로 내지 않고 몸짓 모션의 타격 키(종류 6)가 <b>그 틱에</b> 낸다 — 첫 타도 0.05초로 당기지 않는다.
                 // 리차드(그림 582)의 연 동작 13·14 는 36틱 겨눈 뒤 58틱째에야 베는데, 당겨 친 탓에 휘두르기 2초 전에 피해가 떴다(카페 제보 fg-91).
@@ -1560,7 +1560,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
                 hitAbilities = HitAbilitiesFor(a, DrawnAction(a, actions[step]));
                 // 준비 2·3·5·6 의 발동 동작 15 는 끝까지 튼 뒤에 핸들러가 돈다 — 효과·판정을 그때로(ba-15 R6).
                 if (w.Prepare is 2 or 3 or 5 or 6 && actions[step] == 15 && host._sprites.TryGetValue(a.ChrCode, out var sp15))
-                    (hitTimes, hitAbilities) = ([Math.Max(0.05, sp15.ActionSeconds(DrawnAction(a, 15), a.Facing))], []);
+                    (hitTimes, hitAbilities) = ([Math.Max(0.05, sp15.ActionSeconds(DrawnAction(a, 15), a.Facing) / CastRate(w, 15))], []);
                 for (double end = host._lastTime + hitTimes[0]; host._lastTime < end;) yield return true;
             }
             int effectMark = _effects.Count;
@@ -2790,7 +2790,13 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
         return action;
     }
 
-    internal void PlayAction(UnitState u, int action)
+    /// <summary>
+    /// 빠른 주문 시전(모드 &gt; 편의성, 원본에 없음, 사용자 요청) — 마법(준비 2·3·5·6)을 쓰기 전 시전 동작 6 · 15(마법진이 이 동작에 붙어 그려진다)를
+    /// 두 배로 튼다. 그 뒤의 기술 이펙트 · 판정은 원본 빠르기 그대로다.
+    /// </summary>
+    internal double CastRate(WorkData w, int action) => host._quickCast && w.Prepare is 2 or 3 or 5 or 6 && action is 6 or 15 ? 2 : 1;
+
+    internal void PlayAction(UnitState u, int action, double rate = 1)
     {
         double seconds = host._sprites.TryGetValue(u.ChrCode, out var sprite) ? sprite.ActionSeconds(action, u.Facing) : 0;
         if (Trace)
@@ -2800,7 +2806,8 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
                 $"{host._lastTime:F2} chr {u.ChrCode} action {action} facing {u.Facing} clip {(clip?.Id.ToString() ?? "none")} len {clip?.Length ?? 0} keys {clip?.Keys.Count ?? 0} seconds {seconds:F2}" + Environment.NewLine);
         }
         u.PlayAction(action, seconds > 0 ? seconds : 0.3);
-        host.ScheduleActionSounds(u, action);
+        u.AnimRate = rate;
+        host.ScheduleActionSounds(u, action, rate: rate);
     }
 
     internal void Popup(UnitState u, string text, uint color, float size = 18, int rise = 70)

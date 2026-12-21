@@ -53,7 +53,7 @@ internal sealed partial class Part1Skill(GameWindow host)
     /// <paramref name="Ground"/> 가 있으면 땅에 깔린 그림 — 그 깊이 열쇠로 유닛 사이에 끼워 그린다(<see cref="GroundOf"/>, <see cref="DrawGroundUntil"/>).
     /// </summary>
     private sealed record Fx(int Obs, int Motion, double Start, (int Tick, double X, double Y)[] Path, int? Life, bool Mirror,
-                             bool Screen = false, double FadeFrom = 1, double FadeTo = 1, bool Flicker = false, long? Ground = null);
+                             bool Screen = false, double FadeFrom = 1, double FadeTo = 1, bool Flicker = false, long? Ground = null, double Rate = 1);
 
     /// <summary>선 하나(빗줄기 · 빛줄기 · 빛살) — 틱마다 두 끝과 옅기를 준다. null 이면 그 틱에는 안 그린다.</summary>
     private sealed record Line(double Start, int Life, bool Screen, Func<int, (double X0, double Y0, double X1, double Y1, double Alpha)?> At, uint Color, int Width = 2);
@@ -83,7 +83,16 @@ internal sealed partial class Part1Skill(GameWindow host)
     private readonly List<(double At, Action Run)> _events = [];
     private readonly List<(double Start, List<(double X, double Y)> Points)> _shifts = [];
 
-    private double At(int tick) => _t0 + tick / TicksPerSecond;
+    private double At(int tick) => _t0 + tick / TicksPerSecond / _rate;
+
+    /// <summary>
+    /// 앞머리를 트는 빠르기 — 빠른 주문 시전(모드 &gt; 편의성, 원본에 없음, 사용자 요청)이면 마법 · 소환 앞머리(마법진 49 · 91, 불티, 기운)만 2.
+    /// 그동안 깐 그림은 컷도 두 배로 흐르고(<see cref="Fx.Rate"/>) 소리 · 끝나는 때도 당겨진다. 앞머리가 끝나면 1 로 돌린다 — 기술 본체는 원본 빠르기.
+    /// </summary>
+    private double _rate = 1;
+
+    /// <summary>마법 · 소환 앞머리를 시작할 때 — 모드가 켜져 있으면 빠르기를 2 로.</summary>
+    private void QuickPrep() => _rate = host._quickCast ? 2 : 1;
     private int Rand(int n) => host.Btl._fxRandom.Next(Math.Max(1, n));
     private int Length(int obs, int motion) => Math.Max(1, host.UiFor(P(obs))?.MotionLength(motion) ?? 1);
 
@@ -185,7 +194,7 @@ internal sealed partial class Part1Skill(GameWindow host)
                        bool screen = false, double fadeFrom = 1, double fadeTo = 1, bool flicker = false, bool rawObs = false, long? ground = null)
     {
         int id = rawObs ? obs : P(obs);
-        _fx.Add(new Fx(id, motion, At(tick), path, life, mirror, screen, fadeFrom, fadeTo, flicker, ground));
+        _fx.Add(new Fx(id, motion, At(tick), path, life, mirror, screen, fadeFrom, fadeTo, flicker, ground, _rate));
         if (sounds ?? !rawObs) KeySounds(id, motion, tick, 0);
     }
 
@@ -384,6 +393,7 @@ internal sealed partial class Part1Skill(GameWindow host)
         _user = user;
         _aimCell = aim;
         _afterPrep = null;
+        _rate = 1;
         _home = host.Btl.UnitFoot(user);
         _events.Clear();
         _shifts.Clear();
@@ -399,6 +409,7 @@ internal sealed partial class Part1Skill(GameWindow host)
             : IsGunWork(w.Id) || IsRampageWork(w.Id) ? GunPrep(Part1SkillBook.AttackIdOf(w.Id), user, (ax, ay)) : w.Id is HellKiteWork or NereidWork or MuspelWork or KannonWork or TitaniaWork or BlackFoxWork or ThunderWork || IsMeteor(w.Id)
             ? SummonPrep(user, (ax, ay)) : SwordPrep(user);
         for (double end = At(prep); host._lastTime < end;) yield return true;
+        _rate = 1;   // 빠른 주문 시전은 앞머리까지만
         // 앞머리 끝 자세 — 원본은 앞머리 마지막 틱에 동작을 한 번 더 걸고, 마법 · 소환(종류 3 · 4)과 총(종류 5)은 +0x26 = −1(0x1009a210)로
         // 모션 키 진행을 멈춰 그 자세(록슬리 동작 24 = 팔을 뻗은 장 41/48)를 핸들러가 끝날 때까지 붙든다(0x100982d0 이 +0x26 ≠ 0 이면 건너뛴다).
         // 전에는 이것을 Later 로 걸어 바로 아래 _events.Clear() 에 지워져, 화살이 나는 동안 시전자가 서 있었다.
@@ -508,6 +519,7 @@ internal sealed partial class Part1Skill(GameWindow host)
     /// </summary>
     private int SummonPrep(UnitState user, (double X, double Y) aim)
     {
+        QuickPrep();
         var (hx, hy) = _home;
         Put(55, 0, 0, hx, hy - 40 * 0.6);
         Put(49, 0, 0, hx, hy, sounds: true);
@@ -522,7 +534,8 @@ internal sealed partial class Part1Skill(GameWindow host)
         Put(897, 2, 10 + m0 + m1 + 2, hx, hy - 20 * 0.6);
         host.Btl.CenterOnUnit(user);
         if (aim != _home) user.Facing = FacingOf(aim.X - hx, aim.Y - hy);
-        user.PlayAction(Part2Action(4), 54 / TicksPerSecond);
+        user.PlayAction(Part2Action(4), 54 / TicksPerSecond);   // AnimRate 가 남은 시간도 그만큼 빨리 줄인다
+        user.AnimRate = _rate;
         _afterPrep = (24, Part2Action(4), true);
         return 55;
     }
@@ -531,7 +544,7 @@ internal sealed partial class Part1Skill(GameWindow host)
     private bool DrawFx(Fx f, double now, int cx, int cy, bool draw = true)
     {
         if (now < f.Start) return false;
-        int tick = (int)((now - f.Start) * TicksPerSecond);
+        int tick = (int)((now - f.Start) * TicksPerSecond * f.Rate);
         if (host.UiFor(f.Obs) is not { } sprite) return true;
         int end = f.Life ?? Math.Max(1, sprite.MotionLength(f.Motion));
         if (tick >= end) return true;

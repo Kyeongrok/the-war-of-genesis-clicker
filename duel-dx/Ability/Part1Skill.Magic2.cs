@@ -99,6 +99,7 @@ internal sealed partial class Part1Skill
             case 1: return SwordPrep(user);
             case 4: return SummonPrep(user, aim);
         }
+        QuickPrep();
         var (hx, hy) = _home;
         Put(55, 0, 0, hx, hy - 40 * 0.6, life: 89);
         Put(49, 0, 0, hx, hy, life: 54, sounds: true);
@@ -107,7 +108,8 @@ internal sealed partial class Part1Skill
             for (int n = 0; n < 5; n++) Rise(50, 0, 20 + 5 * k, hx + Rand(41) - 20, hy + Rand(41) - 20, Rand(20) + 10, 0.95, 10);
         host.Btl.CenterOnUnit(user);
         if (aim != _home) user.Facing = FacingOf(aim.X - hx, aim.Y - hy);
-        user.PlayAction(Part2Action(4), 54 / TicksPerSecond);
+        user.PlayAction(Part2Action(4), 54 / TicksPerSecond);   // AnimRate 가 남은 시간도 그만큼 빨리 줄인다
+        user.AnimRate = _rate;
         _afterPrep = (24, Part2Action(4), true);   // 54틱 — 동작 24 를 걸고 잠근다(0x10043d85..0x10043d9c)
         return 55;
     }
