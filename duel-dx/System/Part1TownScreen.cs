@@ -157,7 +157,7 @@ internal sealed class Part1TownScreen(GameWindow host, Part1TitleScreen shell)
         if (PanelOpen)
         {
             if (key == Win32.VK_ESCAPE) _panel!.CloseOff();
-            else if (key is Win32.VK_LEFT or Win32.VK_RIGHT) _panel!.SwitchOff(key == Win32.VK_LEFT ? -1 : 1);
+            else if (key is Win32.VK_LEFT or Win32.VK_RIGHT or 'Q' or 'E') _panel!.SwitchOff(key is Win32.VK_LEFT or 'Q' ? -1 : 1);   // Q · E 도(사용자 요청)
             return;
         }
         if (key == Win32.VK_ESCAPE) Leave();

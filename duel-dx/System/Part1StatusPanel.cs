@@ -389,7 +389,7 @@ internal sealed class Part1StatusPanel(GameWindow host)
             if (_offMembers[i] == _offChr) host.UiStroke(cx - 1, cy - 1, StripCell, StripCell, 0xFFFFE080);
             else if (hot) host.UiStroke(cx - 1, cy - 1, StripCell, StripCell, 0xFFB0C8FF);
         }
-        host.UiRightText("←/→", x + total - 8, y0 + 13, 0xFF8098C8, 11);
+        host.UiRightText("←/→ · Q/E", x + total - 8, y0 + 13, 0xFF8098C8, 11);
 
         int y = y0 + StripH + StripGap;
         int maxHp = Math.Max(1, chr.MaxHp);

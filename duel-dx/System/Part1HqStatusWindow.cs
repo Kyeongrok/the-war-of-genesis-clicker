@@ -62,8 +62,8 @@ internal sealed class Part1HqStatusWindow(GameWindow host, Part1ChapterScreen ma
     /// <summary>←/→ — 패널이 떠 있으면 팀의 앞 · 뒤 사람으로.</summary>
     internal bool OnKey(int key)
     {
-        if (!PanelOpen || key is not (Native.Win32.VK_LEFT or Native.Win32.VK_RIGHT)) return false;
-        _panel!.SwitchOff(key == Native.Win32.VK_LEFT ? -1 : 1);
+        if (!PanelOpen || key is not (Native.Win32.VK_LEFT or Native.Win32.VK_RIGHT or 'Q' or 'E')) return false;
+        _panel!.SwitchOff(key is Native.Win32.VK_LEFT or 'Q' ? -1 : 1);   // Q · E 도(사용자 요청)
         return true;
     }
 
