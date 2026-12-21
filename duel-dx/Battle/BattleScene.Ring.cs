@@ -366,7 +366,8 @@ internal sealed unsafe partial class BattleScene
         {
             case RingCommand.Status: host._statusUnit = unit; break;
             case RingCommand.Rest:
-                host.Toast(Part1RestStance(unit) is > 0 and var stance ? $"{host.UnitName(unit)} {Part1Rules.StanceName(stance)}" : $"{host.UnitName(unit)} 휴식");
+                // 「누구 휴식」 알림은 안 띄운다(사용자 요청) — 자세를 잡는 경우만 알린다.
+                if (Part1RestStance(unit) is > 0 and var stance) host.Toast($"{host.UnitName(unit)} {Part1Rules.StanceName(stance)}");
                 Rest(unit);
                 break;
             case RingCommand.March: March(unit); break;

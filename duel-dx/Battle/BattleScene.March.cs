@@ -80,7 +80,7 @@ internal sealed unsafe partial class BattleScene
     internal void March(int index)
     {
         var u = host._units[index];
-        if (MarchTarget(u) is not { } t || ComputeRange(u) is not { } range) { host.Toast($"{host.UnitName(index)} 휴식"); Rest(index); return; }
+        if (MarchTarget(u) is not { } t || ComputeRange(u) is not { } range) { Rest(index); return; }
         int cols = host.Cols, here = u.Row * cols + u.Col;
         var (best, bestDist) = MarchDest(u, t, range);
         var path = best == here ? null : PathWithin(range, u.Col, u.Row, best);
