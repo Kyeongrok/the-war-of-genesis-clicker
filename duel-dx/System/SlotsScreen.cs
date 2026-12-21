@@ -235,7 +235,8 @@ internal sealed unsafe class SlotsScreen(GameWindow host)
 
     internal void UpdateSlotsHover(int bx, int by)
     {
-        if (SlotsOpen) _slotsHover = SlotAt(bx, by);
+        // 덮어쓰기 · 로드 묻는 창이 떠 있으면 고른 줄 강조를 그대로 둔다 — 「예」로 가는 동안 뒤 줄이 따라 밝아져 어색했다(사용자 보고).
+        if (SlotsOpen && host.Sys._confirm == null) _slotsHover = SlotAt(bx, by);
     }
 
     internal void DrawSlots()
