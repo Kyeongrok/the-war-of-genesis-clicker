@@ -276,8 +276,6 @@ internal sealed unsafe class SlotsScreen(GameWindow host)
             string label = slot == AutoSlot ? "[자동 저장]" : slot > AutoSlot ? $"[자동 {slot - AutoSlot}차례 전]" : $"[{slot:D2}:{head.SceneKind switch { 4 => "챕  터", 7 => "연대표", _ => "전  투" }}]";
             // 줄 높이는 표시 글로 잰다 — 연대표 세이브는 이름이 빈 글(TXR 2557)이라 이름으로 재면 높이 0 이 되어 그 줄만 아래로 처졌다.
             var (_, lw, th) = host.UiGetText(label, SlotLabelColor);
-            // 이름은 가운데지만, 표시 글(특히 「[자동 저장]」)과 겹치면 그 뒤로 민다.
-            host.UiText(title, Math.Max(rx + (SlotRowW - tw) / 2, rx + 10 + lw + 8), ry + (SlotRowH - th) / 2, White);
             host.UiText(label, rx + 10, ry + (SlotRowH - th) / 2, SlotLabelColor);
 
             // 오른쪽 시각 — 원본은 플레이 시간을 적지만, 어느 것이 최신인지 몰라 하나씩 열어 봐야 했다(버그 리포트 #122).
@@ -285,6 +283,13 @@ internal sealed unsafe class SlotsScreen(GameWindow host)
             var savedAt = SlotSavedAt(slot);
             string time = savedAt is { } at ? at.ToString("MM'/'dd HH:mm") : PlayTimeText(head.PlayMs);
             var (_, pw, _) = host.UiGetText(time, White);
+
+            // 이름은 표시 글과 시각 사이 칸의 가운데 — 칸보다 길면 글자를 줄인다(사용자 보고: 「해적기지 소탕작전」이 날짜와 겹쳤다).
+            int left = rx + 10 + lw + 8, right = rx + SlotRowW - 10 - pw - 8;
+            float size = 13f;
+            while (size > 9f && tw > right - left) { size -= 0.5f; tw = host.UiGetText(title, White, size).W; }
+            int titleH = host.UiGetText(title, White, size).H;
+            host.UiText(title, Math.Max(left, Math.Min(rx + (SlotRowW - tw) / 2, right - tw)), ry + (SlotRowH - (title.Length > 0 ? titleH : th)) / 2, White, size);
             host.UiText(time, rx + SlotRowW - 10 - pw, ry + (SlotRowH - th) / 2, slot == latest ? SlotLatestColor : SlotTimeColor);
         }
 
