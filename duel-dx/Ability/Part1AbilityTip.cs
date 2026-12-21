@@ -171,8 +171,8 @@ internal static class Part1AbilityTip
     /// <summary>사거리(<c>Attack +0x21</c> 갈래, <c>0x10038ae0</c>) — 값은 반 칸 단위라 ÷ 2 칸.</summary>
     private static string RangeText(Part1Attack a) => a.RangeKind switch
     {
-        1 => $"사거리 (RANGE + {a.RangeValue}) ÷ 2칸",
-        2 => "사거리 무기 + RANGE 보정",
+        1 => "",   // 「(RANGE + n) ÷ 2칸」 식은 헷갈린다(사용자 요청) — 안 보인다. 실제 사거리는 판의 노란 칸으로 본다
+        2 => "사거리 무기",
         3 when a.RangeValue <= 1 => "사거리 제자리",
         3 => $"사거리 {Math.Max(1, (a.RangeValue + 1) / 2)}칸",
         4 => "사거리 무기",
