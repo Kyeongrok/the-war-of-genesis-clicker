@@ -249,6 +249,8 @@ internal sealed unsafe class TuningScreen(GameWindow host)
         ("얼음 · 땅불 칸 표시", "파트1 얼음 덩이 · 땅불 칸을 물들인다(원본에 없음)", MenuPart1FieldMarks, host._part1FieldMarks),
         // 온도 표시 — 빙원 판에서 캐릭터가 얼어붙는데 기온 · 몸 온도가 안 보인다는 요청. 원본에 없고 기본 켬.
         ("온도 표시", "파트1 기온 · 몸 온도 · 깎인 SPD(원본에 없음)", MenuTemperatureDisplay, host._temperatureDisplay),
+        // 편의성 탭에서 옮겼다(사용자 요청).
+        ("상자 강조", "아직 안 연 상자에 깜박이는 노란 테두리를 두른다", MenuChestGlow, host._highlightChests),
     ] : tab == TabLab ?
     [
         // 실험 탭 — 아직 다듬는 중인 것. 기본은 모두 끔.
@@ -263,7 +265,6 @@ internal sealed unsafe class TuningScreen(GameWindow host)
         ("차례 회복 숫자 보이기", "파트1 장비로 차례마다 찬 HP·소울(원본에 없음)", MenuTurnRegenNumbers, host._turnRegenNumbers),
         ("레벨업 창 보이기", "레벨이 오를 때 능력치 창을 띄운다", MenuLevelUpWindow, host.Btl._showLevelUp),
         ("상자 내용물 보기", "전투 화면 왼쪽 위에 상자에 든 것을 보인다", MenuChestContents, host._showChestContents),
-        ("상자 강조", "아직 안 연 상자에 깜박이는 노란 테두리를 두른다", MenuChestGlow, host._highlightChests),
         ("행성에 할 일 표시", "전투·이야기 장소가 있는 행성에 노란 점", MenuPlanetMarks, host._planetMarks),
         ("파트1 지도 길목 표시", "사건이 걸린 표지 없는 길목에 이름과 느낌표(원본에 없음)", MenuPart1RouteMarks, host._part1RouteMarks),
         ("파트1 이동 후보지 표시", "지도에서 이동을 고를 때 갈 수 있는 곳을 모두 회색으로(원본에 없음)", MenuPart1MoveCandidates, host._part1MoveCandidates),
