@@ -1355,14 +1355,14 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
                 host.UiText(name, sx - tw / 2, sy, GameWindow.White, 12);
             }
 
-        // 짚은 마을 — 장소 네모에 노란 두 줄 테, 이름 글에 노란 테(이동 고르기 · 고르기 창의 짚음과 같은 빛깔). 누르면 상점 정보 창.
+        // 짚은 마을 — 장소 네모에 노란 두 줄 테(이동 고르기 · 고르기 창의 짚음과 같은 빛깔). 누르면 상점 정보 창.
         if (!window && _mode == Mode.Map && calm && _hover >= TownHit && _hover - TownHit < chapter.Places.Count
             && TownBounds(chapter, _hover - TownHit, ox, oy) is { } town)
         {
-            var (r, l) = (town.Place, town.Label);
+            var r = town.Place;
             Art.Stroke(r.X - 3, r.Y - 3, r.W + 6, r.H + 6, HoverColor);
             Art.Stroke(r.X - 2, r.Y - 2, r.W + 4, r.H + 4, HoverColor);
-            if (l.W > 6) { host.UiStroke(l.X, l.Y, l.W, l.H, HoverColor); host.UiStroke(l.X + 1, l.Y + 1, l.W - 2, l.H - 2, 0x80FFE080); }
+            // 이름 글에는 테를 두르지 않는다(사용자 요청) — 장소 네모의 테만.
         }
 
         // 지도 그림(장소 뒤 12바이트 목록 — 거의 Obs 820 엇갈린 두 칼, 전투 장소마다) — 원본 0x100b2b30 이 지도를 세울 때 모션 0 을 (x, y) 에 되풀이로 둔다.
