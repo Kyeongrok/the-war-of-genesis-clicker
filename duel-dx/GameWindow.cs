@@ -1084,6 +1084,9 @@ internal sealed unsafe partial class GameWindow : IDisposable
         // 대사는 아무 키로나 한 줄씩 넘기고, <b>Esc 면 그 장면을 통째로</b> 건너뛴다 — 대사뿐 아니라 기다림·걷기·전환까지.
         if (ProgressScr._progressOpen) { if (key == Win32.VK_ESCAPE) ProgressScr.ToggleProgress(); return; }
         if (_afterFadeOut != null) return;     // 장면을 떠나는 페이드 동안은 입력을 안 받는다
+        // 타워 디펜스(td-1) — 대사보다 먼저 받는다. 뒤에서 도는 타이틀 배경 전투의 대사가 Space · WASD 를 먹어 웨이브가 안 불렸다.
+        // 그 위에 연 창(설정 · 알림 · 동의 · 단축키)은 그대로 제 키를 받는다.
+        if (!NotesScr.Open && !ConsentScr.Open && !SettingsScr._open && !_keysOpen && _towerDef?.OnKey(key) == true) return;
         if (key == Win32.VK_ESCAPE && Tlk.SkipScene()) return;
         if (Tlk.OnTalkInput(skipAll: key == Win32.VK_ESCAPE)) return;
         if ((key == Win32.VK_RETURN || key == Win32.VK_SPACE) && Btl.OnPart1NarrationClick()) return;   // 파트1 전투 해설 상자(202)
@@ -1110,7 +1113,6 @@ internal sealed unsafe partial class GameWindow : IDisposable
         if (_keys.ActionFor(key) == KeyAction.PartyTable && PartyTable.Toggle()) return;   // 파트1 전투 · 챕터 지도만
         if (_keys.ActionFor(key) == KeyAction.JobTree && JobTree.Toggle()) return;   // 파트1 전투 · 챕터 지도만 — 파트2 는 그냥 지나간다
         // 타이틀 화면 — Esc 는 슬롯 창, Enter 는 초점 단추 NEW GAME(Title.cs).
-        if (_towerDef?.OnKey(key) == true) return;   // 타워 디펜스(td-1)
         if (TitleScr.OnTitleKey(key)) return;
         // 연대표에서도 전투 키는 안 먹고 Esc 로 시스템 메뉴만 연다.
         if (EpisodesScr._episodesOpen)
