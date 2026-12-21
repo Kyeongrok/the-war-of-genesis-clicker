@@ -1106,20 +1106,8 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
         }
         if (_status is { _open: true } && _status.OnKey(key)) return;   // 상태 패널: ←/→ 로 사람 바꾸기
         if (WindowOpen) return;
-        // 걷기 키(기본 WASD, 단축키 창에서 바꾼 키)도 화살표처럼 지도를 민다(사용자 요청).
-        key = host._keys.ActionFor(key) switch
-        {
-            KeyAction.MoveLeft => Win32.VK_LEFT, KeyAction.MoveRight => Win32.VK_RIGHT,
-            KeyAction.MoveUp => Win32.VK_UP, KeyAction.MoveDown => Win32.VK_DOWN, _ => key,
-        };
-        switch (key)
-        {
-            case Win32.VK_LEFT: Scroll(-80, 0); break;
-            case Win32.VK_RIGHT: Scroll(80, 0); break;
-            case Win32.VK_UP: Scroll(0, -80); break;
-            case Win32.VK_DOWN: Scroll(0, 80); break;
-            case Win32.VK_RETURN or Win32.VK_SPACE when _hover >= 0: Press(_hover); break;
-        }
+        // 화살표 · 걷기 키(기본 WASD)는 누르고 있는 동안 부드럽게 민다(KeyScroll, 사용자 요청) — 키를 누른 순간 한 번에 80 씩 튀지 않는다.
+        if (key is Win32.VK_RETURN or Win32.VK_SPACE && _hover >= 0) Press(_hover);
     }
 
     internal void Press(int hit)
@@ -1682,6 +1670,7 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
     {
         double now = host._lastTime, dt = Math.Clamp(now - _lastScroll, 0, 0.1);
         _lastScroll = now;
+        if (!WindowOpen && _mode != Mode.Menu && Events.Talk == null && Events.Choice == null && !Picking && _cover == null && _transition == null) KeyScroll(dt);
         if (WindowOpen || _mode == Mode.Menu || Events.Talk != null || Picking) return;
         if (host._dragScroll is { Held: true }) return;   // 왼쪽 단추로 끄는 동안은 끌기만(BattleDragScroll)
         var (mx, my) = host._mouse;
@@ -1690,5 +1679,29 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
         int step = (int)Math.Round(600 * dt);
         int dx = x < 8 ? -step : x >= view.W - 8 ? step : 0, dy = y < 8 ? -step : y >= view.H - 8 ? step : 0;
         if (dx != 0 || dy != 0) Scroll(dx, dy);
+    }
+
+    /// <summary>키를 누르고 있을 때 지도를 미는 빠르기(지도 점 / 초).</summary>
+    private const double KeyScrollSpeed = 900;
+
+    /// <summary>틀 사이에 남은 1 점 아래 몫 — 빠른 화면(144Hz)에서도 고르게 민다.</summary>
+    private (double X, double Y) _keyScrollRest;
+
+    /// <summary>
+    /// 화살표 · 걷기 키(기본 WASD, 단축키 창에서 바꾼 키)를 누르고 있는 동안 지도를 틀마다 고르게 민다(사용자 요청) — 전에는 키 누름(자동 반복)마다 80 점씩 튀었다.
+    /// </summary>
+    private void KeyScroll(double dt)
+    {
+        if (!host.Focused) { _keyScrollRest = default; return; }
+        bool Down(int vk) => vk > 0 && (Win32.GetKeyState(vk) & 0x8000) != 0;
+        int sx = (Down(Win32.VK_RIGHT) || Down(host._keys[KeyAction.MoveRight]) ? 1 : 0) - (Down(Win32.VK_LEFT) || Down(host._keys[KeyAction.MoveLeft]) ? 1 : 0);
+        int sy = (Down(Win32.VK_DOWN) || Down(host._keys[KeyAction.MoveDown]) ? 1 : 0) - (Down(Win32.VK_UP) || Down(host._keys[KeyAction.MoveUp]) ? 1 : 0);
+        if (sx == 0 && sy == 0) { _keyScrollRest = default; return; }
+        double fx = _keyScrollRest.X + sx * KeyScrollSpeed * dt, fy = _keyScrollRest.Y + sy * KeyScrollSpeed * dt;
+        int dx = (int)fx, dy = (int)fy;
+        _keyScrollRest = (fx - dx, fy - dy);
+        if (dx == 0 && dy == 0) return;
+        Scroll(dx, dy);
+        _camAim = null;
     }
 }
