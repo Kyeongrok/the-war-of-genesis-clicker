@@ -42,7 +42,7 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
     internal const int BannerObs = 219, TeamObs = 226, RingObs = 182;
 
     /// <summary>Esc 메뉴 — 원본 지도에는 없다(시스템 메뉴 쪽). 리메이크에 있던 연대표 · 일행 창 · 타이틀을 여기에 둔다.</summary>
-    internal static readonly string[] MenuItems = ["연대표", "일행 · 장비", "동료 정보", "저장", "불러오기", "설정", "파트1 타이틀", "돌아가기"];
+    internal static readonly string[] MenuItems = ["연대표", "일행 · 장비", "동료 정보", "저장", "불러오기", "설정", "모드", "파트1 타이틀", "돌아가기"];
 
     internal const int MenuX = 250, MenuY = 170, MenuW = 140, MenuRowH = 28;
 
@@ -1146,8 +1146,9 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
             case MenuHit + 3: _mode = Mode.Map; SaveProgress(); host.SlotsScr.OpenSlots(0); break;
             case MenuHit + 4: _mode = Mode.Map; host.SlotsScr.OpenSlots(1); break;
             case MenuHit + 5: _mode = Mode.Map; host.SettingsScr.Open(); break;   // 설정 창(메뉴 막대의 설정과 같다, 사용자 요청 mo-38)
-            case MenuHit + 6: _mode = Mode.Map; host.LeaveScene(() => _open = false); break;
-            case MenuHit + 7: _mode = Mode.Map; break;
+            case MenuHit + 6: _mode = Mode.Map; host.OnMenuCommand(TuningScreen.MenuTuning); break;   // 모드 창(메뉴 막대의 모드와 같다, 사용자 요청)
+            case MenuHit + 7: _mode = Mode.Map; host.LeaveScene(() => _open = false); break;
+            case MenuHit + 8: _mode = Mode.Map; break;
             case >= 0 when hit < chapter.Places.Count: GoTo(hit); break;
         }
     }
