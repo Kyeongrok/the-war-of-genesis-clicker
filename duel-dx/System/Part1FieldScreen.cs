@@ -459,7 +459,8 @@ internal sealed unsafe class Part1FieldScreen(GameWindow host, Part1TitleScreen 
             return;
         }
         if (key == Win32.VK_ESCAPE) Skip();
-        else if (key is Win32.VK_RETURN or Win32.VK_SPACE) OnClick();
+        // E(공격 키, 바꾼 키도) — 마우스로 누른 것과 같다: 대사를 넘기고 고르기를 고른다(사용자 요청).
+        else if (key is Win32.VK_RETURN or Win32.VK_SPACE || host._keys.ActionFor(key) == KeyAction.Attack) OnClick();
     }
 
     /// <summary>파트1 <c>BGRs</c> 그림 한 장(크기 그대로).</summary>
@@ -610,7 +611,9 @@ internal sealed unsafe class Part1FieldScreen(GameWindow host, Part1TitleScreen 
             Bubble.Open(Script.TalkSerial, narration, Script.TalkRaw, Script.TalkFace, Script.TalkTicks, ax, ay);
         }
         // 왼쪽 단추(패드 A)를 누르고 있으면 빨리 찍고, 다 찍으면 저절로 넘긴다 — 파트2 필드 대사(TalkBox.TalkHeld)와 같게(사용자 요청 fa-72).
-        bool held = host.Focused && ((Win32.GetKeyState(Win32.VK_LBUTTON) & 0x8000) != 0 || host.Pad.HeldNow(PadAction.Confirm));
+        // E(공격 키)를 누르고 있어도 같다(사용자 요청).
+        bool held = host.Focused && ((Win32.GetKeyState(Win32.VK_LBUTTON) & 0x8000) != 0 || host.Pad.HeldNow(PadAction.Confirm)
+                                     || host._keys[KeyAction.Attack] is > 0 and var ek && (Win32.GetKeyState(ek) & 0x8000) != 0);
         if (held && _holdLast >= 0) Bubble.Hold((host._lastTime - _holdLast) * GameWindow.TicksPerSecond);
         _holdLast = held ? host._lastTime : -1;
         if (Bubble.Update()) { Bubble.Close(); Script.Advance(); }
