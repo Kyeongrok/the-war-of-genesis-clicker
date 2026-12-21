@@ -2252,17 +2252,42 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
     /// 거기에 크리티컬 배율(Num 23 — 타이밍 어택의 한 대 크리티컬과 같다)을 건 값을 「크리티컬」로, 맞은 비율을 「명중」으로 보인다(빗나감 · 피함은 안 맞음, 막음은 맞음).
     /// 한 번도 안 맞으면 명중 0% 만. <paramref name="aim"/> 이면 타이밍 명중 띠의 것 — 크리티컬 대신 박자 안내를 첫 줄에 둔다.
     /// </summary>
-    internal string? ExpectedDamageText(UnitState a, UnitState t, WorkData w, bool aim = false)
+    /// <summary>지금 겨누는 대상 — 마우스 밑의 칠 수 있는 유닛(없으면 기본 공격 커서의 적). 겨누는 중이 아니면 null.</summary>
+    private UnitState? PreviewTarget()
     {
-        if (host._db is not { } db || a.Data == null || t.Data == null || !w.IsDamage) return null;
-        const int Rolls = 200;
-        var rng = new Random(12345);
+        if (_targetWork < 0 || _abilityMenu || !IsPlayerTurn || _turn < 0 || _turn >= host._units.Length || Work(_targetWork) is not { IsDamage: true } w) return null;
+        var user = host._units[_turn];
+        int at = host.UnitAtPoint(host._mouse.X, host._mouse.Y);
+        if (at >= 0 && host._units[at] is { Alive: true } t && t != user && !t.IsAlly && CanAimAtUnit(w, user, t)) return t;
+        if (_targetIsBasicAttack && _attackObject == null && _attackCursor >= 0 && _attackCursor < host._units.Length) return host._units[_attackCursor];
+        return null;
+    }
+
+    private (int Turn, UnitState Target, int Work, int Hp, int Soul, int Value)? _expectedCache;
+
+    /// <summary>겨누는 대상에게 들어갈 예상 피해(크리티컬 아닌 맞은 것의 가운데 값) — 막대 미리보기용, 같은 대상 · 같은 HP 면 다시 굴리지 않는다.</summary>
+    private int ExpectedDamage(UnitState t)
+    {
+        if (Work(_targetWork) is not { } w || _turn < 0) return 0;
+        var a = host._units[_turn];
+        if (_expectedCache is { } c && c.Turn == _turn && c.Target == t && c.Work == w.Id && c.Hp == t.Hp && c.Soul == a.Soul) return c.Value;
+        var (hits, _, _) = RollExpected(a, t, w, 60);
+        int value = 0;
+        if (hits.Count > 0) { hits.Sort(); value = hits[hits.Count / 2]; }
+        _expectedCache = (_turn, t, w.Id, t.Hp, a.Soul, value);
+        return value;
+    }
+
+    /// <summary>예상 피해 굴림 — 맞은 것 가운데 크리티컬이 아닌 피해들, 맞은 횟수, 셈의 바탕.</summary>
+    private (List<int> Hits, int Landed, (int Power, int Defense, bool Magic, int? Resist, bool Blocked)? Why) RollExpected(UnitState a, UnitState t, WorkData w, int rolls)
+    {
         var hits = new List<int>();
+        if (host._db is not { } db || a.Data == null || t.Data == null || !w.IsDamage) return (hits, 0, null);
+        var rng = new Random(12345);
         int landed = 0;
         (int Power, int Defense, bool Magic, int? Resist, bool Blocked)? why = null;
-        // 파트1 연 · 참은 타격 키의 식으로 친다 — 안내도 첫 키의 식으로 굴린다(fg-121).
         int? keySelector = host._scene.IsPart1 ? Part1Skill.FirstStrikeSelector(a, w) : null;
-        for (int i = 0; i < Rolls; i++)
+        for (int i = 0; i < rolls; i++)
         {
             Part1.LastHit = null;
             Part1.KeySelector = keySelector;
@@ -2274,6 +2299,15 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
             if (!crit) hits.Add(amount);
             if (Part1.LastHit is { } h && (why == null || why.Value.Blocked && !h.Blocked)) why = h;
         }
+        return (hits, landed, why);
+    }
+
+    internal string? ExpectedDamageText(UnitState a, UnitState t, WorkData w, bool aim = false)
+    {
+        if (host._db is not { } db || a.Data == null || t.Data == null || !w.IsDamage) return null;
+        const int Rolls = 200;
+        // 파트1 연 · 참은 타격 키의 식으로 친다 — 안내도 첫 키의 식으로 굴린다(fg-121).
+        var (hits, landed, why) = RollExpected(a, t, w, Rolls);
         string hitRate = $"명중 {landed * 100 / Rolls}%";
         if (hits.Count == 0) return aim ? $"{TimedHit.AimGuideFor(AimIsMagic(w))}\n{hitRate}" : null;
         hits.Sort();
@@ -2880,6 +2914,13 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
         {
             host.FillRect(x - 1, y - 1, w + 2, 7, 0xC0000000);
             host.FillRect(x, y, w * u.Hp / u.MaxHp, 3, u.IsAlly ? 0xFF50D060 : 0xFFE05050);
+            // 겨누는 대상이면 예상 피해만큼 막대 끝을 깜빡이는 흰빛으로(사용자 요청: 마우스를 올리면 예상 피해를 막대로).
+            if (PreviewTarget() == u && ExpectedDamage(u) is > 0 and var dmg)
+            {
+                int after = Math.Max(0, u.Hp - dmg), from = w * after / u.MaxHp, to = w * u.Hp / u.MaxHp;
+                uint a = (uint)(150 + 105 * (0.5 + 0.5 * Math.Sin(host._lastTime * Math.PI * 4)));
+                if (to > from) host.FillRect(x + from, y, to - from, 3, a << 24 | 0xFFF0C0);
+            }
             if (u.MaxTp > 0) host.FillRect(x, y + 3, w * Math.Clamp(u.Tp, 0, u.MaxTp) / u.MaxTp, 2, 0xFFE8C040);
         }
         // 아군이면 막대 왼쪽에 작은 원 안의 레벨(사용자 요청) — 적은 안 보인다. 파트1 은 누적 경험치 ÷ 100(Part1Chr.Level — EXP 100 마다

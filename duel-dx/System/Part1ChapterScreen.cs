@@ -1050,8 +1050,7 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
         host._db?.ForgetPart1Characters();
         host.Btl.Part1.Forget(pick.Chr);
         host.Btl.RefreshPart1Abilities(pick.Chr);   // 전투 안에서 고르면 그 판의 어빌리티 목록에도 바로(사용자 보고: 필살 6연사를 배웠는데 목록에 없다)
-        string who = host._db?.Character(pick.Chr) is { } c ? host._db.T(c.NameId) : "";
-        host.Toast($"{who} — {option.Name} Lv {option.NewLevel}");
+        // 「누구 — 어빌리티 Lv n」 알림은 띄우지 않는다(사용자 요청 — 고르는 창에서 이미 봤다).
         // 전투 안에서 고른 것은 진행 기록에 바로 적지 않는다 — 그 판에서 지면 이어 하기가 배운 어빌리티를 그대로 들고 왔다(fg-70).
         // 이기면 전투 끝(사슬 · 챕터로 돌아옴)이 적는다. 전투 세이브는 그대로 판 안의 성장을 싣는다.
         if (!(host._battleLoaded && host._scene.IsPart1 && !host.Part1TitleScr._open)) SaveProgress();
@@ -1569,10 +1568,29 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
             var (mx, my) = host._mouse;
             if (host._dragScroll is { DraggingButtons: true } || mx >= qx && mx < qx + qw && my >= qy && my < qy + qh)
             {
-                host.UiFill(qx, qy, qw, qh, 0x50101828);
-                host.UiStroke(qx, qy, qw, qh, 0xFFC8D0E8);
-                host.UiFill(qx + 1, qy + 1, qw - 2, BoxTitleH - 1, 0xC0304890);
-                host.UiText("메뉴  ⠿", qx + 6, qy + 2, GameWindow.White, 11);
+                // 머리줄 — 대항해시대3 리메이크 식의 장식 띠(사용자 요청)를 이 게임 틀 빛깔(남색 · 보라 바탕, 은빛 테, 금빛 글)로:
+                // 위아래로 어두워지는 띠 · 위아래 금줄 · 양끝 마름모 장식 · 가운데 제목 · 오른쪽 잡는 점.
+                host.UiFill(qx, qy, qw, qh, 0x60101828);
+                host.UiStroke(qx, qy, qw, qh, 0xFF8090C0);
+                host.UiStroke(qx + 2, qy + BoxTitleH + 1, qw - 4, qh - BoxTitleH - 3, 0x60C8D0E8);
+                for (int k = 0; k < BoxTitleH; k++)
+                {
+                    double t = k / (double)(BoxTitleH - 1);
+                    uint r = (uint)(0x3A + (0x1A - 0x3A) * t), g = (uint)(0x2E + (0x16 - 0x2E) * t), bl = (uint)(0x7A + (0x40 - 0x7A) * t);
+                    host.UiFill(qx + 1, qy + k, qw - 2, 1, 0xF0000000 | r << 16 | g << 8 | bl);
+                }
+                host.UiFill(qx + 1, qy, qw - 2, 1, 0xFFD8B860);
+                host.UiFill(qx + 1, qy + BoxTitleH - 1, qw - 2, 1, 0xFFA08040);
+                host.UiFill(qx + 1, qy + 2, qw - 2, 1, 0x40FFFFFF);
+                foreach (int dx in new[] { qx + 7, qx + qw - 8 })
+                    for (int k = -3; k <= 3; k++)
+                        host.UiFill(dx - (3 - Math.Abs(k)), qy + BoxTitleH / 2 + k, (3 - Math.Abs(k)) * 2 + 1, 1, Math.Abs(k) == 3 ? 0xFFA08040 : 0xFFE8C870);
+                const string title = "메  뉴";
+                int ttw = host.UiGetText(title, 0xFFF0D890, 11).W;
+                host.UiText(title, qx + (qw - ttw) / 2, qy + 2, 0xFFF0D890, 11);
+                for (int k = 0; k < 3; k++)
+                    for (int j = 0; j < 2; j++)
+                        host.UiFill(qx + qw - 22 + j * 3, qy + 5 + k * 3, 1, 1, 0xC0E8D8A0);
             }
         }
         if (!WindowOpen && _mode == Mode.Map && calm)
