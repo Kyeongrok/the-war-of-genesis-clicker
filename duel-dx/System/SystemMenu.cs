@@ -777,6 +777,7 @@ internal sealed unsafe partial class SystemMenu(GameWindow host)
         host.Btl._exitOutcomeDue = false;
         host.Btl._brokenAt.Clear();
         host.Btl._objActing.Clear();
+        host.Btl._objFireHold.Clear();
         host.Btl._objectRoutine = false;
         host.Btl._blinkGhosts.Clear();
         host.LegionStageAb._legionGhosts.Clear();
@@ -1411,6 +1412,7 @@ internal sealed unsafe partial class SystemMenu(GameWindow host)
         host.Btl._exitOutcomeDue = false;
         host.Btl._brokenAt.Clear();
         host.Btl._objActing.Clear();
+        host.Btl._objFireHold.Clear();
         host.Btl._objectRoutine = false;
         host.Btl._blinkGhosts.Clear();
         host.LegionStageAb._legionGhosts.Clear();

@@ -651,8 +651,9 @@ internal sealed unsafe partial class BattleScene
     /// <summary>얻은 장비를 그 인물의 맞는 빈 칸에 바로 낀다(<c>0x10032d70</c> → <c>+0x15c[칸]</c>). 꼈으면 true.</summary>
     internal bool TryEquipSpoil(UnitState? taker, int itemId)
     {
-        // 파티에 든 인물만(0x1007b030 ≠ −1) — 동맹 손님·군단 부하·적은 가방으로.
-        if (taker is not { Alive: true, Data: { } c } || taker.LeaderIndex >= 0 || !taker.IsAlly
+        // 파티에 든 인물만(0x1007b030 ≠ −1) — 동맹 손님·군단 부하·적은 가방으로. 모드로 직접 조종하는 동맹(편 3)도 손님이다:
+        // 전에는 그 NPC 의 빈 칸에 바로 끼워져 얻은 장비가 가방에 없었다(버그 리포트 #178).
+        if (taker is not { Alive: true, Data: { } c, PlayerControlled: true } || taker.LeaderIndex >= 0
             || !(host.Mos._members.Contains(taker.ChrCode) || host._party.ContainsKey(taker.ChrCode)) || host._db is not { } db
             || !db.Items.TryGetValue(itemId, out var item)) return false;
         for (int slot = 0; slot < Math.Min(6, c.Items.Length); slot++)
@@ -763,6 +764,36 @@ internal sealed unsafe partial class BattleScene
     /// <summary>쏘는 동작(모션 14 → 15 → 16)을 도는 물체와 시작한 때 — DrawObjects 가 그린다.</summary>
     internal readonly Dictionary<DemoObject, double> _objActing = [];
 
+    /// <summary>쏘는 모션 15 를 되풀이하는 길이(틱) — 없으면 모션 길이만큼 한 번.</summary>
+    internal readonly Dictionary<DemoObject, int> _objFireHold = [];
+
+    /// <summary>
+    /// 애시드풀(work 1526)의 공격 그림 — 핸들러 <c>0x100e96d0</c> 단계 1: 물체 자리에 Obs 1336:0, 물체 둘레 반경 3 마름모의 칸마다
+    /// Obs 511:0 이 <c>rand()%30 + 25 × 거리</c> 틱 뒤에 뜬다. 가장 늦게 뜬 것이 끝나면 판정한다(<c>0x100c2350</c>) — 그때를 돌려준다.
+    /// 전에는 그림 없이 피해만 들어갔다(버그 리포트 #183). 511 의 섞기 방식 20 은 풀지 못해 다른 이펙트처럼 더하기로 그린다.
+    /// </summary>
+    private double SpawnAcid(DemoObject obj)
+    {
+        void Spawn(int obs, int col, int row, double at)
+        {
+            int x = col * TileW + TileW / 2;
+            _effects.Add((obs, 0, at, x, host.CellCenterY(col, row)));
+            foreach (var (tick, sound) in host.UiFor(obs)?.Clip(0)?.Sounds ?? []) host._pendingSounds.Add((at + tick / TicksPerSecond, sound, x));
+        }
+        Spawn(1336, obj.Col, obj.Row, host._lastTime);
+        int last = 0;
+        for (int dr = -3; dr <= 3; dr++)
+            for (int dc = -3 + Math.Abs(dr); dc <= 3 - Math.Abs(dr); dc++)
+            {
+                int delay = host._rng.Next(30) + 25 * (Math.Abs(dc) + Math.Abs(dr)), col = obj.Col + dc, row = obj.Row + dr;
+                last = Math.Max(last, delay);
+                if ((uint)col < (uint)host.Cols && (uint)row < (uint)host.Rows) Spawn(511, col, row, host._lastTime + delay / TicksPerSecond);
+            }
+        double end = host._lastTime + (last + Math.Max(1, host.EffectTicks(511, 0))) / TicksPerSecond;
+        if (Trace) File.AppendAllText(Path.Combine(Path.GetTempPath(), "dueldx_trace.log"), $"{host._lastTime:F2} acid pool ({obj.Col},{obj.Row}) effects until {end:F2}" + Environment.NewLine);
+        return end;
+    }
+
     /// <summary>
     /// 물체 차례(상태 16, 0x1006a4c0) — 물체 하나씩: 상대가 있으면 카메라를 물체로 보내고 설 때까지 기다린 뒤(0x1006e570 · 0x1006e850)
     /// 쏘는 모션 14 → 15 → 16 을 돌며 실행한다(0x100e7510). 상대가 없는 물체는 카메라 없이 건너뛴다(ba-20 O P1).
@@ -788,9 +819,18 @@ internal sealed unsafe partial class BattleScene
             if (Trace)
                 File.AppendAllText(Path.Combine(Path.GetTempPath(), "dueldx_trace.log"),
                     $"object tick {_tick} no {obj.Record.No} work {obj.Data.WorkId} team {obj.Team} at ({obj.Col},{obj.Row})" + Environment.NewLine);
+            // 애시드풀(1526)은 산이 다 튄 뒤에 판정한다 — 그동안 쏘는 모션 15 를 되풀이한다(0x100e96d0).
+            if (obj.Data.WorkId == 1526)
+            {
+                double end = SpawnAcid(obj);
+                _objFireHold[obj] = Math.Max(fire, (int)Math.Ceiling((end - host._lastTime) * TicksPerSecond));
+                while (host._lastTime < end) yield return true;
+                fire = 0;
+            }
             ObjectActs(obj);
             for (double end = host._lastTime + (fire + rest) / TicksPerSecond; host._lastTime < end;) yield return true;
             _objActing.Remove(obj);
+            _objFireHold.Remove(obj);
         }
         SweepTickDeaths();
     }
@@ -1117,8 +1157,10 @@ internal sealed unsafe partial class BattleScene
             if (_objActing.TryGetValue(obj, out double actingAt) && host.UiFor(obj.Data.SpriteId) is { } actSprite)
             {
                 int since = (int)((host._lastTime - actingAt) * TicksPerSecond), l14 = actSprite.MotionLength(14), l15 = actSprite.MotionLength(15), l16 = actSprite.MotionLength(16);
+                int one15 = Math.Max(1, l15);
+                if (_objFireHold.TryGetValue(obj, out int hold)) l15 = hold;
                 if (since < l14) (motion, tick, once) = (14, since, true);
-                else if (since < l14 + l15) (motion, tick, once) = (15, since - l14, true);
+                else if (since < l14 + l15) (motion, tick, once) = (15, (since - l14) % one15, true);
                 else if (since < l14 + l15 + l16) (motion, tick, once) = (16, since - l14 - l15, true);
             }
             int x = obj.Col * TileW + obj.Data.DrawW, y = host.CellTop(obj.Col, obj.Row) + obj.Data.DrawH;

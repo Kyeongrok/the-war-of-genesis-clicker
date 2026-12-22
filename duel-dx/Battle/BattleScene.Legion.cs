@@ -589,6 +589,37 @@ internal sealed unsafe partial class BattleScene
     }
 
     /// <summary>
+    /// 파트2 — 내가 조종하는 대장이 제 차례에 자리를 고르는 중인가. 이때 걷기는 물릴 수 있는 미리 걷기라 부하를 따라 보내지 않는다:
+    /// 멈출 때마다 따라오게 했더니 부하만 걸음 값을 거듭 내, 자리를 고르는 사이 TP 를 다 써 버렸다(버그 리포트 #177).
+    /// 파트1 부하의 걸음은 TP 를 안 쓰므로 그대로 둔다.
+    /// </summary>
+    private bool PlayerBrowsing(int leaderIndex) =>
+        leaderIndex == _turn && !host._scene.IsPart1 && (uint)leaderIndex < (uint)host._units.Length && IsMine(host._units[leaderIndex]);
+
+    /// <summary>
+    /// 내 대장이 움직인 뒤 쉬기로 정했다 — 그때 한 번만 진형을 다시 세운다(원본 「이동 + 휴식」). 부하는 걸음 값을 한 번 내고 남은 TP 로 쉰다.
+    /// 기술을 쓴 자리 그대로면 원본대로 안 짓지만, 대장에게서 너무 멀어진(거리 4 밖) 부하가 있으면 따라오게 한다.
+    /// </summary>
+    private void SettleFollowers(int leaderIndex)
+    {
+        if (!PlayerBrowsing(leaderIndex)) return;
+        var leader = host._units[leaderIndex];
+        if (!leader.Alive || !leader.OnField || leader.LegionId == 0 || leader.LeaderIndex >= 0) return;
+        var followers = FollowersOf(leaderIndex);
+        if (followers.Count == 0) return;
+        bool moved = leader.Col != leader.OriginCol || leader.Row != leader.OriginRow
+                     || (_formationAt.TryGetValue(leaderIndex, out var last) && last != (leader.Col, leader.Row));
+        if (!moved && followers.All(f => Math.Abs(f.Col - leader.Col) + Math.Abs(f.Row - leader.Row) <= 4)) return;
+        _formationAt[leaderIndex] = (leader.Col, leader.Row);
+        AssignFormationTargets(leaderIndex);
+        foreach (var f in followers)
+            if (!f.IsBusy) TryAdvanceFollower(f);
+        if (Trace)
+            System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dueldx_trace.log"),
+                $"settle followers: leader {leader.ChrCode} ({leader.Col},{leader.Row}) TP {string.Join(",", followers.Select(f => f.Tp))}" + Environment.NewLine);
+    }
+
+    /// <summary>
     /// 프레임마다 — 걸음을 멈춘 대장의 부하들이 아직 제자리가 아니면 걸어가게 한다.
     /// </summary>
     /// <remarks>
@@ -609,6 +640,7 @@ internal sealed unsafe partial class BattleScene
             // 대장이 같은 칸에 그대로 서 있으면 진형을 다시 셈하지 않는다 — 칸을 넓게 훑어 값이 비싸다.
             bool seen = _formationAt.TryGetValue(i, out var last);
             if (seen && last == (leader.Col, leader.Row)) continue;
+            if (seen && PlayerBrowsing(i)) continue;   // 아직 자리를 고르는 중 — 휴식할 때 SettleFollowers 가 따라오게 한다
             _formationAt[i] = (leader.Col, leader.Row);
             // 처음 본 대장(전투 시작 · 불러온 직후 · 증원)은 자리만 적어 둔다 — 원본은 대장이 걸었을 때만 진형을 다시 세운다.
             // 전에는 여기서 바로 다시 세워, 시작하자마자 온 군단이 배치 대열을 깨고 한 칸씩 움직였다(피드백 fg-31 a).
@@ -623,7 +655,7 @@ internal sealed unsafe partial class BattleScene
         {
             if (!follower.Alive || follower.IsBusy || follower.LeaderIndex < 0 || !follower.OnField) continue;
             // 기술을 쓰는 대장의 부하는 다시 걷기 시작하지 않는다 — 걷기 시작하면 FollowersAttack 이 그 부하를 못 쓴다(감사5 L-A).
-            if (follower.LeaderIndex == _skillLeader) continue;
+            if (follower.LeaderIndex == _skillLeader || PlayerBrowsing(follower.LeaderIndex)) continue;
             if (!_followerTarget.TryGetValue(follower, out var target) || (follower.Col, follower.Row) == target) continue;
             // 대장 곁(거리 4 안)에 이미 와 있으면 낙오가 아니다 — 목표를 버린다. 전에는 끝까지 그 칸을 노려서, 옆에서 누가 비켜
             // 칸이 날 때마다 부하들이 저절로 한 칸씩 움직였다(피드백 fg-31 b·c).

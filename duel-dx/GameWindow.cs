@@ -930,6 +930,10 @@ internal sealed unsafe partial class GameWindow : IDisposable
                                           && !ItemBookScr._open && !LegionEditScr._open && !CharEditScr._open && _partyTable is not { _open: true }:
                 TuningScr.OnTuningWheel((short)(((long)wParam >> 16) & 0xFFFF) / 120);
                 return IntPtr.Zero;
+            // 슬롯 창은 연대표 · 진행 창 위에 뜬다 — 뒤 화면보다 먼저 받는다. 전에는 연대표가 휠을 먹어 목록이 안 굴렀다(버그 리포트 #180).
+            case Win32.WM_MOUSEWHEEL when SlotsScr.SlotsOpen:
+                SlotsScr.ScrollSlots(-(short)(((long)wParam >> 16) & 0xFFFF) / 120);   // 슬롯 목록이 떠 있으면 휠은 목록을 굴린다
+                return IntPtr.Zero;
             case Win32.WM_MOUSEWHEEL when Part1TitleScr._open && Part1TitleScr.Timeline._open && !Part1TitleScr.Chapter._open:
                 Part1TitleScr.Timeline.Scroll(-(short)(((long)wParam >> 16) & 0xFFFF) / 120);   // 파트1 연대표를 굴린다
                 return IntPtr.Zero;
@@ -945,9 +949,6 @@ internal sealed unsafe partial class GameWindow : IDisposable
                 return IntPtr.Zero;                                          // 모세스 메일 목록 위면 그 목록을 굴린다
             case Win32.WM_MOUSEWHEEL when Mos.OnMosesShopWheel((short)(((long)wParam >> 16) & 0xFFFF) / 120):
                 return IntPtr.Zero;                                          // 모세스 상점 목록 위면 그 목록을 굴린다
-            case Win32.WM_MOUSEWHEEL when SlotsScr.SlotsOpen:
-                SlotsScr.ScrollSlots(-(short)(((long)wParam >> 16) & 0xFFFF) / 120);   // 슬롯 목록이 떠 있으면 휠은 목록을 굴린다
-                return IntPtr.Zero;
             case Win32.WM_MOUSEWHEEL when NotesScr.Open:
                 NotesScr.OnWheel((short)(((long)wParam >> 16) & 0xFFFF) / 120);
                 return IntPtr.Zero;
@@ -1018,6 +1019,7 @@ internal sealed unsafe partial class GameWindow : IDisposable
             }
             case Win32.WM_LBUTTONUP:
                 TuningScr.OnTuningMouseUp();   // 모드 창 스크롤 막대 끌기 끝(menu-131)
+                SlotsScr.EndSlotDrag();        // 슬롯 창 스크롤 막대 끌기 끝(버그 리포트 #180)
                 if (DragScroll.OnUp() is var (ux, uy)) OnClick(ux, uy);   // 끌지 않았으면 누른 자리의 클릭
                 return IntPtr.Zero;
             case Win32.WM_RBUTTONUP:
@@ -1046,6 +1048,7 @@ internal sealed unsafe partial class GameWindow : IDisposable
                 Btl._mouseView = (bx - _camX, by - _camY);   // 가장자리 스크롤은 화면 자리로 본다(Camera.cs)
                 Mos.UpdateMosesHover(bx, by);
                 ChaptersScr.UpdateChaptersHover(bx, by);
+                if (msg == Win32.WM_MOUSEMOVE) SlotsScr.DragSlots(by, ((long)wParam & Win32.MK_LBUTTON) != 0);   // 스크롤 막대 끌기(버그 리포트 #180)
                 SlotsScr.UpdateSlotsHover(bx, by);
                 Btl.UpdateAbilityHover(bx, by);
                 Btl.UpdateAimHover(bx, by);

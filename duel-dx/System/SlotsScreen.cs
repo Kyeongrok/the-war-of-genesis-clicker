@@ -75,6 +75,7 @@ internal sealed unsafe class SlotsScreen(GameWindow host)
     {
         _slotsMode = mode;
         _slotsTop = 0;
+        _slotDragGrip = -1;
         _slotsHover = -1;
     }
 
@@ -138,7 +139,7 @@ internal sealed unsafe class SlotsScreen(GameWindow host)
 
         if (bx >= x + 296 && bx < x + 314 && by >= y - 24 && by < y - 6) { host.Sys.CloseSystemWindow(); return true; }   // 닫기 X — 기록 화면이면 타이틀로
 
-        // 스크롤 막대 — 위·아래 화살표만 다룬다(손잡이 끌기는 없다). 누르고 있으면 되풀이한다(UpdateSlotArrows).
+        // 스크롤 막대 — 화살표는 누르고 있으면 되풀이하고(UpdateSlotArrows), 손잡이는 끈다. 길의 빈 곳을 누르면 손잡이가 그리로 온다.
         if (bx >= x + 304 && bx < x + 320 && by >= y && by < y + SlotsH)
         {
             int arrow = SlotArrowAt(bx, by);
@@ -146,6 +147,12 @@ internal sealed unsafe class SlotsScreen(GameWindow host)
             {
                 ScrollSlots(arrow);
                 (_slotArrow, _slotArrowAt, _slotArrowTicks) = (arrow, host._lastTime, 0);
+            }
+            else
+            {
+                var (hy, hh) = SlotHandle(y, (int)(host._lastTime * TicksPerSecond));
+                _slotDragGrip = by >= hy && by < hy + hh ? by - hy : hh / 2;
+                DragSlots(by, true);
             }
             return true;
         }
@@ -203,6 +210,30 @@ internal sealed unsafe class SlotsScreen(GameWindow host)
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* 물리기에 실패해도 이번 저장은 한다 */ }
         host.Sys.SaveBattleTo(SlotPath(AutoSlot));
     }
+
+    /// <summary>끌고 있는 손잡이에서 잡은 높이(손잡이 위끝부터) — 안 끌면 −1.</summary>
+    private int _slotDragGrip = -1;
+
+    /// <summary>손잡이의 자리와 높이 — 그리기와 끌기가 같이 쓴다. 높이는 그림에서 잰다(그림이 없으면 보이는 줄의 비율).</summary>
+    private (int Y, int H) SlotHandle(int y, int tick)
+    {
+        int track = SlotsH - 32, span = Math.Max(1, SlotRows - SlotsVisible);
+        int h = host.UiFor(SlotScrollObs)?.FrameAt(6, tick) is { H: > 0 } frame ? frame.H : Math.Max(16, track * SlotsVisible / SlotRows);
+        return (y + 16 + (track - h) * _slotsTop / span, h);
+    }
+
+    /// <summary>손잡이를 끄는 중이면 마우스 높이에 맞는 줄로 굴린다.</summary>
+    internal void DragSlots(int by, bool held)
+    {
+        if (_slotDragGrip < 0) return;
+        if (!held || !SlotsOpen) { _slotDragGrip = -1; return; }
+        int y = SlotsOrigin().Y, room = SlotsH - 32 - SlotHandle(y, (int)(host._lastTime * TicksPerSecond)).H;
+        if (room <= 0) return;
+        int span = Math.Max(0, SlotRows - SlotsVisible), at = Math.Clamp(by - _slotDragGrip - y - 16, 0, room);
+        _slotsTop = (at * span + room / 2) / room;
+    }
+
+    internal void EndSlotDrag() => _slotDragGrip = -1;
 
     /// <summary>누르고 있는 스크롤 화살표(−1 위 · +1 아래 · 0 없음) · 누른 때 · 누른 뒤 센 틀 수.</summary>
     internal int _slotArrow;
@@ -326,13 +357,10 @@ internal sealed unsafe class SlotsScreen(GameWindow host)
         if (!host.UiSprite(SlotScrollObs, 2, tick, x, y)) host.UiStroke(x, y, 16, 16, White);
         if (!host.UiSprite(SlotScrollObs, 4, tick, x, y + SlotsH - 16)) host.UiStroke(x, y + SlotsH - 16, 16, 16, White);
 
-        int track = SlotsH - 32, span = Math.Max(1, SlotRows - SlotsVisible);
         // 손잡이 자리는 <b>그리는 그림의 높이</b>로 잰다 — 전에는 길 × 보이는 줄/전체 줄(≈100)로 쳐서, 그림(그보다 훨씬 짧다)이 맨 아래까지
         // 못 내려가고 길 가운데쯤에서 멎었다(사용자 보고 menu-28). 그림이 없을 때만 그 값으로 네모를 그린다.
-        int fallbackH = Math.Max(16, track * SlotsVisible / SlotRows);
-        int handleH = host.UiFor(SlotScrollObs)?.FrameAt(6, tick) is { H: > 0 } frame ? frame.H : fallbackH;
-        int hy = y + 16 + (track - handleH) * _slotsTop / span;
-        if (!host.UiSprite(SlotScrollObs, 6, tick, x, hy)) host.UiFill(x + 2, hy, 12, fallbackH, StatusScreen.BoxLine);
+        var (hy, handleH) = SlotHandle(y, tick);
+        if (!host.UiSprite(SlotScrollObs, 6, tick, x, hy)) host.UiFill(x + 2, hy, 12, handleH, StatusScreen.BoxLine);
     }
 
     /// <summary>「저장되었습니다.」 같은 알림창 — 원본 메시지 창과 같은 틀.</summary>

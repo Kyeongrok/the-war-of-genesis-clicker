@@ -49,6 +49,7 @@ internal sealed unsafe class Part1FieldScreen(GameWindow host, Part1TitleScreen 
     };
 
     /// <summary>화면 가득 덮는 것 — 그림(BGRs, 그림 안 자리 X·Y 부터) 또는 한 빛깔(그림이 없을 때). 덮인 동안 필드 배경·인물은 안 그린다(0x100c7cfd).</summary>
+    /// <param name="ShowTalk">100 의 넷째 인자 — 덮개 위에 인물 · 대사도 그린다.</param>
     private sealed record Cover(uint[]? Px, int W, int H, int X, int Y, uint Color, bool ShowTalk);
 
     /// <summary>지금 덮개(100 · 101 이 놓고 102 · 103 [1, …] 이 걷는다). null 이면 필드.</summary>
@@ -528,7 +529,15 @@ internal sealed unsafe class Part1FieldScreen(GameWindow host, Part1TitleScreen 
         var (camX, camY) = Camera();
         int top = Math.Max(0, (H - _bgH) / 2);   // 500 높이 그림은 가운데에
         // 덮개가 있으면 그것만(0x100c7cfd) — 필드 배경 · 인물은 안 그린다.
-        if (_cover is { } cover) { DrawCover(cover, ox, oy); return; }
+        // 다만 100 의 넷째 인자가 서면 그 위에 인물 · 효과 그림도 그린다(깃발 0x101b4540, 0x100c7e01 → 0x100c8120) — 전에는 늘 덮개만 그려
+        // 그림을 배경으로 쓰는 장면(필드 0024 의 살라딘 · 세라자드 …, 53개 필드)에서 인물이 사라졌다(버그 리포트 #181 · #158).
+        if (_cover is { } cover)
+        {
+            DrawCover(cover, ox, oy);
+            if (!cover.ShowTalk) return;
+            top = 0;   // 덮개는 화면 왼위부터 찍는다
+        }
+        else
         if (_bg is { } bg)
             for (int y = 0; y < Math.Min(H, _bgH); y++)
                 for (int x = 0; x < Math.Min(W, _bgW); x++)

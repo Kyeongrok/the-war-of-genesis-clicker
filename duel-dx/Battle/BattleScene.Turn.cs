@@ -743,7 +743,8 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
             // 깃발을 저장 없이 지우므로 저장이 없다. 곧 「내 차례가 시작될 때마다 한 번」이다(분석-시스템메뉴 2.4).
             // 원본 순서는 틱++ → … → 갈래 3 이벤트 검사 → 상태 16 → 상태 22 첫 진입에서 SaveGame(20) 이라, 그 틱 이벤트를 다 본 뒤에 적힌다.
             // 여기서 곧장 적으면 이벤트 검사(다음 틀 RunEvents)보다 앞서므로 깃발만 세우고 UpdateTurn 이 이벤트 뒤에 적는다(감사5 S6).
-            _autoSaveFor = index;
+            // 불러온 판이 이어 받는 차례는 적지 않는다 — 불러오기만 해도 자동 저장이 그 판으로 덮이고 앞 두 칸도 한 칸씩 밀렸다(버그 리포트 #179).
+            if (!resume) _autoSaveFor = index;
             // 내 차례가 오면 카메라가 그 인물을 가운데로 보낸다(사용자 요청 — 원본 상태 22 는 안 옮긴다). 판 끝이면 갈 수 있는 데까지만 간다.
             // 불러온 직후 세이브의 카메라를 되살린 차례는 그대로 둔다.
             if (!resume) CenterOnUnit(host._units[index]);
@@ -936,6 +937,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
         // 파트1 — 차례 시작 칸 그대로이고 아직 아무것도 안 했나(0x1003e5c0~: 이동 · 행동이 다 남고 칸이 같다). CommitMove 가 시작 칸을 옮기기 전에 본다.
         bool part1Stayed = Part1Stayed(u);
         int restStance = Part1RestStance(index);   // 링 단추 글(자세 이름)과 같은 규칙 — 시작 칸을 옮기기 전에 본다
+        SettleFollowers(index);   // 부대 이동 — 행동을 정한 지금 부하가 따라온다(버그 리포트 #177)
         CommitMove(u);
         // TP 를 다 쓰고(≤ 0) 끝나는 차례는 휴식이 아니다 — 원본은 깃발만 내리고(0x10071e20 → 0x10074400) 자동 휴식(WAITNEXT 0x10067a7a)에
         // 오지 않아 <b>음수 TP(빚)가 그대로 남는다</b>. 다음 차례가 그만큼 늦다(ba-20 K1). 전에는 늘 0 으로 올려 줘 연속 행동이 공짜였다.
@@ -1478,13 +1480,19 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
         // 범위 안의 적 물체(포탑·바리케이트)도 맞는다(0x100d9510 은 물체를 먼저 돌려준다) — 피해량은 기본공격과 같은 식(가설).
         // 유닛과 같이 <b>타마다</b> 맞는다 — 전에는 행동마다 한 번이라 「연」처럼 여러 번 치는 기술도 물체에는 한 타만 들었다(사용자 보고: Btl 0301 해골).
         // <paramref name="onlyIfNone"/> 은 보통 타격을 안 지난 갈래(전용 연출)가 끝에서 한 번 부를 때 — 이미 맞았으면 또 치지 않는다.
-        void HitObjects(WorkData by, bool onlyIfNone = false)
+        // 돌려주는 값 = 아직 안 부서진 물체가 범위에 남았나(다음 타를 이어 칠지).
+        bool HitObjects(WorkData by, bool onlyIfNone = false)
         {
-            if ((onlyIfNone && objectsDone) || !w.IsDamage || w.AbilityId == BlackHoleAbility || a.Data is not { } od) return;
+            if ((onlyIfNone && objectsDone) || !w.IsDamage || w.AbilityId == BlackHoleAbility || a.Data is not { } od) return false;
             objectsDone = true;
+            bool left = false;
             foreach (var (oc, or) in EffectCells(w, a, col, row))
                 if (ObjectAt(oc, or) is { Data.Breakable: true, Alive: true } obj && ObjectHostile(obj, a) && !_opened.Contains(obj))
+                {
                     DamageObject(a, obj, host._db!.Atk(od, a.Soul, by.Power));
+                    left |= obj.Alive;
+                }
+            return left;
         }
         double effectsAt = host._lastTime;               // 이펙트를 띄운 때 — 핸들러 판정 틱의 기준(단계 0)
         double fxSpan = 0;                          // 그 이펙트들이 다 끝나기까지의 틱
@@ -1946,7 +1954,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
                         for (double end = Math.Min(reach, effectsAt + 450 / TicksPerSecond); host._lastTime < end;) yield return true;
                     ApplyWork(a, strikeWork, host._units[targets[k]], dying);
                 }
-                HitObjects(strikeWork);
+                bool objectLeft = HitObjects(strikeWork);
                 // 군단 행동(상태 15) — 대장이 기술을 쓰면 부하들도 <b>한 번</b> 같은 패스로 제 기술을 쓴다(여러 타를 쳐도 부하는 한 번).
                 // 합류는 대장 work +0x41 만 본다(0x1006a110 → 0x1005fa90, FollowersAttack 첫머리). 패스는 대장 work 의 <b>효과 대상 +0x1e</b> 로 가른다
                 // (0x1005fb6d~0x1005fbca): 4 → 아군 패스, 5 → 겨눈 유닛이 적이 아니면 아군 패스, 그 밖 → 적 패스. 종류(피해·보조)는 안 본다.
@@ -1964,7 +1972,8 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
                     FollowersAttack(userIndex, anchor, dying, allyPass: false, leaderWork: w, walk: targets.Count > 0 && !allyPass);
                     followersDone = true;
                 }
-                if (targets.Count == 0 || !host._units[targets[0]].Alive) break;
+                // 인물 없이 물체만 겨눴으면 그 물체가 남아 있는 동안 이어 친다 — 전에는 첫 타에서 끊겨 풍아열공참의 작은 한 대만 들었다(버그 리포트 #182).
+                if (targets.Count == 0 ? !objectLeft : !host._units[targets[0]].Alive) break;
             }
             // 사이킥 크로스 — 두 획이 겹치는 가운데 칸의 대상은 5틱 뒤 한 번 더 맞는다(ba-14 H4).
             if (PushSkill.PsychicCrossWorks.Contains(w.Id))
@@ -1980,6 +1989,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
                 if (Trace) System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dueldx_trace.log"), $"{host._lastTime:F2} extra hit work {w.Id} after {gap} ticks" + Environment.NewLine);
                 foreach (int ti in (targetIndex >= 0 ? [targetIndex] : WorkTargets(w, a, col, row)))
                     if (host._units[ti].Alive && !dying.Contains(host._units[ti])) ApplyWork(a, hitWork, host._units[ti], dying);
+                HitObjects(hitWork);   // 물체도 타마다(버그 리포트 #182)
             }
             // 비·다이나믹 크래쉬 — 맞은 인물을 시전자가 보는 쪽으로 밀어낸다(fg-18·fg-21 ⑧). 그 타로 쓰러질 인물도 밀린 칸에서 쓰러진다
             // (비 단계 2 0x10080111~0x1008035c 는 겨눈 유닛을 조건 없이 민다 · 다이나믹 크래쉬는 밀고 나서 판정, ba-21 T5). 전에는 쓰러질 인물은 안 밀었다.
