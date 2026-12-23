@@ -194,6 +194,27 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
     }
 
     /// <summary>
+    /// 대사(일러스트 · 상자) · 고르기를 가운데 640×480 틀에서 내리는 거리 — 틀 밑단이 지도 화면 밑단에 닿게. 화면이 480 보다 높으면
+    /// 일러스트의 잘린 밑단이 바닥에서 떠 보였다(사용자 보고 mo-49).
+    /// </summary>
+    private int TalkDrop
+    {
+        get
+        {
+            var (_, y, _, h) = MapView();
+            return Math.Max(0, y + h - host.Mos.MosesOrigin().Y - MosesScene.MosesH);
+        }
+    }
+
+    /// <summary>지금 대사의 일러스트가 판의 이 네모를 덮나.</summary>
+    private bool FaceOver(int x, int y, int w, int h)
+    {
+        if (Events.Talk == null || Events.TalkSlot is Part1SceneScript.PageSlot or Part1SceneScript.NarrationSlot) return false;
+        var (ox, oy) = host.Mos.MosesOrigin();
+        return shell.FaceCovers(ox, oy + TalkDrop, Events.Faces, x, y, w, h);
+    }
+
+    /// <summary>
     /// 판 크기 — 지도를 그리는 동안은 창(해상도 ÷ 배율)만큼 넓은 판을 쓰고, 다른 파트1 화면으로 가면 640 틀 판으로 되돌린다.
     /// 판이 640 틀이면 <see cref="GameWindow.ViewWidth"/> 가 640 에 묶여 넓은 창에서도 지도가 가운데 640×480 만 보였다(사용자 보고).
     /// 배율은 판 너비 640 이상이면 판과 상관없다(<see cref="GameWindow.FitZoom"/>) — 글 · 그림 크기는 그대로, 보이는 지도만 넓어진다.
@@ -932,7 +953,7 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
             for (int i = 0; i < choice.Options.Count; i++)
             {
                 var (x, y, w, h) = ChoiceRow(i, choice.Options.Count);
-                list.Add((mx + x, my + y, w, h));
+                list.Add((mx + x, my + TalkDrop + y, w, h));
             }
             return;
         }
@@ -1466,6 +1487,7 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
                 int sx = SX(p.X + p.Words[3] / 2, ox), sy = SY(p.Y + p.Words[4], oy) + 15;
                 if (sx < ox - 80 || sx > ox + W + 80 || sy < oy - 20 || sy > oy + H) continue;
                 int tw = Art.TextW(name, 12);
+                if (FaceOver(sx - tw / 2, sy, tw, 16)) continue;
                 if (!_hasMap) Art.Fill(sx - tw / 2 - 3, sy - 1, tw + 6, 17, p.IsBattle ? 0xA0602020u : 0xA0203860u);
                 host.UiText(name, sx - tw / 2 + 1, sy + 1, 0xFF000000, 12);
                 host.UiText(name, sx - tw / 2, sy, GameWindow.White, 12);
@@ -1544,7 +1566,7 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
                     Art.Blit(Art.Motion(TeamObs, on ? 1 : 2, tick), tx, ty);
                     // 꼬리표 글은 판 위 층이라 창을 뚫고 보인다 — 전에는 메뉴 · 턴 끝 알림이 뜨기만 하면 모든 꼬리표 글을 숨겨 빈 상자로 보였다(사용자 보고).
                     // 이제는 그 꼬리표가 메뉴 · 알림 상자에 실제로 덮일 때만 숨긴다(상태 · 교환 창은 화면을 거의 덮어 늘 숨긴다).
-                    if (!TagCovered(tx - cx0, ty - cy0, 39, 18)) Art.TextCentered($"{at[k] + 1} 팀", tx + 20, ty + 9, on ? GameWindow.White : 0xFFD0D8F0, 11);
+                    if (!TagCovered(tx - cx0, ty - cy0, 39, 18) && !FaceOver(tx, ty, 39, 18)) Art.TextCentered($"{at[k] + 1} 팀", tx + 20, ty + 9, on ? GameWindow.White : 0xFFD0D8F0, 11);
                 }
             }
         }
@@ -1552,9 +1574,10 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
         // 왼위 지역 띠 — Obs 219(152×64) · 지역 이름(머리 낱말 11 의 글) · 「연 년 날 일」(낱말 6 년, 낱말 7 + 턴 일).
         Art.Blit(Art.Frame(BannerObs, 0, 0), ox, oy);
         if (chapter.Header.Length > 11 && chapter.Header[11] >= 0 && chapter.Header[11] < chapter.Lines.Count
-            && Part1Game.PlainText(chapter.Lines[chapter.Header[11]]).Replace('\n', ' ') is { Length: > 0 } region)
+            && Part1Game.PlainText(chapter.Lines[chapter.Header[11]]).Replace('\n', ' ') is { Length: > 0 } region
+            && !FaceOver(ox + 20, oy + 22, Art.TextW(region, 13), 17))
             host.UiText(region, ox + 20, oy + 22, GameWindow.White, 13);
-        if (chapter.Header.Length > 7)
+        if (chapter.Header.Length > 7 && !FaceOver(ox + 70, oy + 44, 74, 16))
         {
             int day = chapter.Header[7] + host.Part1.MapTurns.GetValueOrDefault(chapter.Id);
             // 「%d년      일」 오른끝 142 · 아래끝 59, 날 숫자는 오른끝 129(가운데 53) — 사진(「1281년 80일」)에 맞춰 놓았다.
@@ -1630,10 +1653,11 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
             shell.DrawTableWindow(ox + 70, oy + 100, Events.PageRows);                      // 1104 표 창(0x100a9000, 70 · 100 · 500×285)
         else if (Events.Talk != null && Events.TalkSlot == Part1SceneScript.NarrationSlot)
             shell.DrawFormattedBox(ox + 10, oy + 5, 619, 35, Events.TalkRaw);                 // 210 해설 띠
-        else if (Events.Talk != null) shell.DrawTalk(ox, oy, Events.TalkRaw, Events.TalkSlot, Events.Faces);
+        else if (Events.Talk != null) shell.DrawTalk(ox, oy + TalkDrop, Events.TalkRaw, Events.TalkSlot, Events.Faces);
         else if (Events.Choice is { } choice)
         {
             // 1100 물음 + 1101 고를 줄(0x100aa690 · 0x100aa750) — 고르면 챕터 변수 = 1부터 센 차례.
+            oy += TalkDrop;
             shell.DrawFormattedBox(ox + 64, oy + 336, 511, 111, choice.Raw, arrow: false);   // 물음 창도 꾸밈대로 찍는다(틱 0x100aa7e0)
             for (int i = 0; i < choice.Options.Count; i++)
             {
@@ -1695,7 +1719,7 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
             // 이름 글 — 마을 이름과 같은 자리(장소 아래 가운데). 그 왼쪽에 「!」 딱지(0.5초마다 밝고 어둡게) — 장소 위는 이웃 장소의 팀 말 꼬리표에 가린다.
             string name = Part1Game.PlainText(chapter.NameOf(p)).Replace('\n', ' ').Trim();
             int sx = cx, sy = SY(p.Y + p.Words[4], oy) + 15, tw = name.Length > 0 ? Art.TextW(name, 12) : 0;
-            if (_hasMap && tw > 0)
+            if (_hasMap && tw > 0 && !FaceOver(sx - tw / 2, sy, tw, 16))
             {
                 Art.Fill(sx - tw / 2 - 3, sy - 1, tw + 6, 17, 0xB0703010u);
                 host.UiText(name, sx - tw / 2 + 1, sy + 1, 0xFF000000, 12);
@@ -1794,6 +1818,7 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
     {
         if (Events.Choice is not { } choice) return -1;
         var (ox, oy) = host.Mos.MosesOrigin();
+        oy += TalkDrop;
         for (int i = 0; i < choice.Options.Count; i++)
         {
             var (x, y, w, h) = ChoiceRow(i, choice.Options.Count);

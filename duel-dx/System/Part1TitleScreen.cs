@@ -741,15 +741,31 @@ internal sealed unsafe class Part1TitleScreen(GameWindow host)
     /// </summary>
     internal void DrawTalk(int ox, int oy, string raw, int slot, int[] faces)
     {
+        foreach (var (frame, x, y) in FaceFrames(ox, oy, faces)) host.BlitScaled(frame, x, y, frame.W, frame.H);
+        var (bx, by) = TalkBoxes[Math.Clamp(slot, 0, 2)];
+        DrawFormattedBox(ox + bx, oy + by, 511, 111, raw);
+    }
+
+    /// <summary>떠 있는 일러스트의 조각과 그 왼위.</summary>
+    private IEnumerable<(SpriteFrame Frame, int X, int Y)> FaceFrames(int ox, int oy, int[] faces)
+    {
         for (int s = 0; s < faces.Length; s++)
         {
             if (faces[s] <= 0 || host.UiFor(Part1Game.ObsBase + faces[s]) is not { } sprite) continue;
             int cx = ox + 320 + FaceShiftOf(faces[s], s), cy = oy + 240;
             foreach (var ((sub, _), frame) in sprite._frames)
-                if (sub == 0) host.BlitScaled(frame, cx + frame.X, cy + frame.Y, frame.W, frame.H);
+                if (sub == 0) yield return (frame, cx + frame.X, cy + frame.Y);
         }
-        var (bx, by) = TalkBoxes[Math.Clamp(slot, 0, 2)];
-        DrawFormattedBox(ox + bx, oy + by, 511, 111, raw);
+    }
+
+    /// <summary>일러스트가 판의 이 네모를 조금이라도 덮나 — 새 UI 글은 판 위 층이라 일러스트를 뚫고 보인다. 덮이는 글을 숨기는 데 쓴다(mo-49).</summary>
+    internal bool FaceCovers(int ox, int oy, int[] faces, int x, int y, int w, int h)
+    {
+        foreach (var (frame, fx, fy) in FaceFrames(ox, oy, faces))
+            for (int py = Math.Max(y, fy); py < Math.Min(y + h, fy + frame.H); py++)
+                for (int px = Math.Max(x, fx); px < Math.Min(x + w, fx + frame.W); px++)
+                    if (frame.Px[(py - fy) * frame.W + px - fx] >> 24 != 0) return true;
+        return false;
     }
 
     private Part1TextPainter? _paint;
