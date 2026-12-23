@@ -58,6 +58,15 @@ public sealed class TdTowerEntry
         set => Chapters = [.. (value ?? "").Split([',', ' '], StringSplitOptions.RemoveEmptyEntries)
                               .Select(s => int.TryParse(s, out int n) ? n : 0).Where(n => n >= 1 && n <= TowerDefenseRoster.Chapters.Length).Distinct().Order()];
     }
+    /// <summary>배울 수 있는 어빌리티 이름(<see cref="TowerDefenseSkillBook"/>, 넷까지) — 판에서 골드로 배운다(td-16).</summary>
+    public List<string> Skills { get; set; } = [];
+    /// <summary>편집기 표 칸 — 어빌리티 이름을 쉼표로. 목록에 없는 이름은 버린다.</summary>
+    [JsonIgnore] public string SkillsText
+    {
+        get => string.Join(", ", Skills);
+        set => Skills = [.. (value ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                              .Select(TowerDefenseSkillBook.Find).OfType<TdSkill>().Select(s => s.Name).Distinct().Take(TowerDefenseSkillBook.MaxPerTower)];
+    }
     /// <summary>None · Power(공격력) · Haste(공격 속도) · Range(사거리).</summary>
     public string Aura { get; set; } = "None";
     public double AuraValue { get; set; }

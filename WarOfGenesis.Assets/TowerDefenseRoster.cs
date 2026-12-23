@@ -31,6 +31,7 @@ public static class TowerDefenseRoster
     {
         foreach (var t in towers) if (BaseChapters.TryGetValue(t.KeyOrName, out var c)) t.Chapters = [.. c];
         towers.AddRange(Added());
+        foreach (var t in towers) t.Skills = TowerDefenseSkillBook.For(t);
         return towers;
     }
 
@@ -40,6 +41,8 @@ public static class TowerDefenseRoster
     /// </summary>
     internal static void Migrate(List<TdTowerEntry> saved, List<TdTowerEntry> defaults)
     {
+        // 어빌리티(td-16)가 없던 파일 — 저장된 타워마다 바탕 것을 채운다
+        if (saved.All(t => t.Skills.Count == 0)) foreach (var t in saved) t.Skills = TowerDefenseSkillBook.For(t);
         if (saved.Any(t => t.Chapters.Count > 0)) return;
         bool upgrades = saved.Any(t => t.Upgrades.Count > 0);
         foreach (var d in defaults)

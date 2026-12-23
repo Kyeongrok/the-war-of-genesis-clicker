@@ -29,7 +29,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
 
     private enum Phase { Playing, Won, Lost, Select, Chapter }
 
-    private sealed class Tower(TdTowerDef def, int col, int row, double x, double y)
+    internal sealed class Tower(TdTowerDef def, int col, int row, double x, double y)
     {
         internal TdTowerDef Def = def;   // 올리면 바뀐다(td-12)
         internal int Col = col, Row = row;   // 옮기면 바뀐다(링 「이동」 · M)
@@ -41,15 +41,33 @@ internal sealed class TowerDefenseScene(GameWindow host)
         internal Facing Facing = Facing.Down;
         internal int Spent = def.Cost;
         internal int Kills;
+
+        /// <summary>배운 어빌리티의 단계와, 다시 쓸 수 있는 판 시각(td-16) — 타워를 올려도 남는다.</summary>
+        internal readonly Dictionary<TdSkill, int> Learned = [];
+        internal readonly Dictionary<TdSkill, double> ReadyAt = [];
+        internal int Level(TdSkill s) => Learned.GetValueOrDefault(s);
     }
 
-    private sealed class Enemy(TdEnemyDef def, int hp)
+    internal sealed class Enemy(TdEnemyDef def, int hp)
     {
         internal readonly TdEnemyDef Def = def;
         internal readonly int MaxHp = hp;
         internal double Hp = hp, Dist, X, Y, DeadAt = -1, HitAt = -9, SlowUntil = -1, Slow;
         internal Facing Facing = Facing.Right;
         internal bool Alive => DeadAt < 0;
+
+        /// <summary>어빌리티가 건 상태(td-16) — 멈춤 · 약해짐(받는 피해가 는다) · 타는 중.</summary>
+        internal double StunUntil = -99, WeakUntil = -1, Weak, BurnUntil = -1, BurnPerSecond;
+        internal Tower? BurnFrom;
+
+        /// <summary>큰 적(우두머리) — 늦추기 · 멈춤이 덜 먹는다.</summary>
+        internal bool Big => MaxHp >= 800;
+
+        internal void SlowDown(double slow, double now, double seconds)
+        {
+            if (now >= SlowUntil || slow >= Slow) Slow = slow;
+            SlowUntil = Math.Max(SlowUntil, now + seconds);
+        }
     }
 
     private sealed class Shot(double x, double y, Enemy target, Tower from, double damage)
@@ -106,6 +124,25 @@ internal sealed class TowerDefenseScene(GameWindow host)
     private readonly ConcurrentDictionary<int, (int Action, Part1Skill.BasicStyle Style, int AttackId)> _attacks = new();
 
     private TowerDefenseSave _save = new();
+
+    private TowerDefenseSkills? _skillsPart;
+    private TowerDefenseSkills _skills => _skillsPart ??= new(host, this);
+
+    // 어빌리티(TowerDefenseSkills)가 쓰는 판의 것
+    internal double Sim => _sim;
+    internal bool CanPay(int cost) => _gold >= cost;
+    internal bool Pay(int cost)
+    {
+        if (_gold < cost) { host.Toast($"골드가 모자랍니다 ({cost - _gold} 더)"); return false; }
+        _gold -= cost;
+        host.Play(PlaceSound);
+        return true;
+    }
+    internal void Float(string text, double x, double y, uint color) => _floats.Add((text, x, y, _sim, color));
+
+    /// <summary>고른 타워의 어빌리티 칸이 짓기 칸 자리에 떠 있는가 — 지을 것을 고르거나 옮기는 중이면 짓기 칸.</summary>
+    private Tower? SkillTower => _phase == Phase.Playing && _pick < 0 && _moving == null ? _selected : null;
+    private int _hoverSkill = -1;
 
     /// <summary>고른 챕터(1~5, td-14) — 짓기 칸에 이 챕터 타워만 나온다. 고르는 창이 떠 있는 동안 <see cref="_stageIndex"/> 가 시작할 스테이지.</summary>
     private int _chapter = 1, _stageIndex;
@@ -189,6 +226,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
         _pick = -1;
         _selected = null;
         _moving = null;
+        _skills.Reset();
     }
 
     private void Leave()
@@ -484,7 +522,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
     }
 
     /// <summary>파트1 그림(Obs 번호) 한 모션의 소리 키를 지금부터 건다.</summary>
-    private void ObsSounds(int part1Obs, int motion, double x) => QueueSounds(host.UiFor(Part1Game.ObsBase + part1Obs)?.Clip(motion), x);
+    internal void ObsSounds(int part1Obs, int motion, double x) => QueueSounds(host.UiFor(Part1Game.ObsBase + part1Obs)?.Clip(motion), x);
 
     /// <summary>파트1 소리(CSound 번호) 하나를 지금 낸다.</summary>
     private void PlayPart1(int sound, double x)
@@ -554,17 +592,19 @@ internal sealed class TowerDefenseScene(GameWindow host)
         double total = _pathLen.Count > 0 ? _pathLen[^1] : 0;
         foreach (var e in _enemies.Where(e => e.Alive))
         {
-            e.Dist += e.Def.Speed * (_sim < e.SlowUntil ? 1 - e.Slow : 1) * Cell * dt;
+            e.Dist += e.Def.Speed * (_sim < e.StunUntil ? 0 : _sim < e.SlowUntil ? 1 - e.Slow : 1) * Cell * dt;
             (e.X, e.Y, e.Facing) = PointAt(e.Dist);
             if (e.Dist >= total)
             {
                 e.DeadAt = _sim;
                 e.Hp = 0;
-                _lives = Math.Max(0, _lives - e.Def.Leak);
-                _floats.Add(($"-{e.Def.Leak}", Math.Clamp(e.X, _camX + 20, _camX + FieldW - 40), Math.Clamp(e.Y - 40, _camY + 10, _camY + ViewH - 20), _sim, Red));
+                int leak = _skills.Leak(_towers, e.Def.Leak);
+                _lives = Math.Max(0, _lives - leak);
+                _floats.Add((leak > 0 ? $"-{leak}" : "막음", Math.Clamp(e.X, _camX + 20, _camX + FieldW - 40), Math.Clamp(e.Y - 40, _camY + 10, _camY + ViewH - 20), _sim, Red));
                 if (_lives == 0) { _phase = Phase.Lost; Record(false); host.Play(GameOverSound); }
             }
         }
+        _skills.Burn(_enemies, dt);
         _enemies.RemoveAll(e => !e.Alive && _sim - e.DeadAt > 0.8);
 
         // 타워 — 겨누면 공격 동작을 걸고, 그 모션의 타격 키(없으면 첫 소리 키 · 길이 절반)에서 친다 · 쏜다.
@@ -634,6 +674,20 @@ internal sealed class TowerDefenseScene(GameWindow host)
         double reach = Reach(t) * 1.15;
         var target = t.PendingTarget is { Alive: true } p && Dist2(t.X, t.Y, p.X, p.Y) <= reach * reach ? p : TargetFor(t, reach);
         if (target == null) return;
+        LaunchBasic(t, target);
+        // 「연」 — 한 번 더. 탄은 조금 뒤에서 따라간다
+        if (_rng.NextDouble() < TowerDefenseSkills.Passive(t, TdSkillKind.Combo) && target.Alive)
+        {
+            LaunchBasic(t, target, 14);
+            _floats.Add(("연!", t.X + 8, t.Y - 44, _sim, 0xFFFFFFFF));
+        }
+        if (t.Learned.Count == 0) return;
+        double dps = t.Def.Stats.Damage * t.Def.Power * (1 + AuraOn(t).Power) / t.Def.Stats.Interval;
+        _skills.Cast(t, target, dps, Reach(t), _enemies);
+    }
+
+    private void LaunchBasic(Tower t, Enemy target, double behind = 0)
+    {
         var atk = AttackOf(t.Def);
         double muzzle = t.Facing == Facing.Right ? 12 : t.Facing == Facing.Left ? -12 : 0;
         switch (atk.Style)
@@ -647,7 +701,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
                 Strike(t, target, t.PendingDamage);
                 break;
             default:
-                _shots.Add(new Shot(t.X + muzzle, t.Y - 28, target, t, t.PendingDamage) { Style = atk.Style, Color = ShotColorOf(atk.Style, atk.AttackId), AttackId = atk.AttackId });
+                _shots.Add(new Shot(t.X + muzzle, t.Y - 28 - behind, target, t, t.PendingDamage) { Style = atk.Style, Color = ShotColorOf(atk.Style, atk.AttackId), AttackId = atk.AttackId });
                 // 쏘는 순간의 소리 — 활은 시위(56) · 화살(793) 그림의 소리 키, 마법탄은 불 6 · 얼음 81 · 번개 80(전투 BasicArrow · BasicMissile 과 같다)
                 if (atk.Style == Part1Skill.BasicStyle.Arrow) { ObsSounds(56, 1, t.X); ObsSounds(793, 4, t.X); }
                 else if (atk.Style == Part1Skill.BasicStyle.Missile)
@@ -672,24 +726,28 @@ internal sealed class TowerDefenseScene(GameWindow host)
                                  .Where(e => Dist2(e.X, e.Y, target.X, target.Y) <= Cell * Cell * 1.2).Take(w.Pierce));
         foreach (var e in hit)
         {
-            double dealt = Math.Max(1, (e == target ? damage : damage * 0.6) - e.Def.Armor);
-            e.Hp -= dealt;
-            e.HitAt = _sim;
-            if (w.Slow > 0)
-            {
-                double slow = e.MaxHp >= 800 ? w.Slow * 0.5 : w.Slow;
-                if (_sim >= e.SlowUntil || slow >= e.Slow) e.Slow = slow;
-                e.SlowUntil = _sim + w.SlowSeconds;
-            }
-            if (e.Hp <= 0 && e.Alive)
-            {
-                e.DeadAt = _sim;
-                _gold += e.Def.Bounty;
-                t.Kills++;
-                _floats.Add(($"+{e.Def.Bounty}", e.X, e.Y - 50, _sim, Gold));
-            }
+            if (!e.Alive) continue;
+            if (w.Slow > 0) e.SlowDown(e.Big ? w.Slow * 0.5 : w.Slow, _sim, w.SlowSeconds);
+            // 「암살」 — 큰 적이 아니면 바로 쓰러뜨린다
+            bool slain = !e.Big && _rng.NextDouble() < TowerDefenseSkills.Passive(t, TdSkillKind.Execute);
+            Hurt(t, e, slain ? e.Hp + 1 : (e == target ? damage : damage * 0.6) - e.Def.Armor);
         }
         _fx.Add((target.X, target.Y - 20, _sim, w.Slow > 0 ? 2 : w.Splash > 0 ? 1 : 0));
+    }
+
+    /// <summary>적 하나에게 피해 — 쓰러지면 골드와 처치. <paramref name="tick"/> 은 타는 피해(맞는 동작을 안 하고 최소 1 도 없다).</summary>
+    internal void Hurt(Tower t, Enemy e, double damage, bool tick = false)
+    {
+        if (!e.Alive) return;
+        if (_sim < e.WeakUntil) damage *= 1 + e.Weak;
+        e.Hp -= tick ? damage : Math.Max(1, damage);
+        if (!tick) e.HitAt = _sim;
+        if (e.Hp > 0) return;
+        e.DeadAt = _sim;
+        int gold = (int)Math.Round(e.Def.Bounty * (1 + TowerDefenseSkills.Passive(t, TdSkillKind.Loot)));
+        _gold += gold;
+        t.Kills++;
+        _floats.Add(($"+{gold}", e.X, e.Y - 50, _sim, Gold));
     }
 
     /// <summary>둘레 영웅들의 오라 — (공격력 + 몫, 빠르기 + 몫, 사거리 + 몫). 같은 갈래는 가장 센 것 하나.</summary>
@@ -706,7 +764,9 @@ internal sealed class TowerDefenseScene(GameWindow host)
                 case TdAura.Range: r = Math.Max(r, hero.Def.AuraValue); break;
             }
         }
-        return (p, h, r);
+        var (lp, lh) = TowerDefenseSkills.Aura(_towers, t);
+        double focus = TowerDefenseSkills.Passive(t, TdSkillKind.Focus);   // 「집중」 — 자기 것이라 오라와 더한다
+        return (p + lp + focus, h + lh, r + focus / 2);
     }
 
     private static double Dist2(double ax, double ay, double bx, double by) => (ax - bx) * (ax - bx) + (ay - by) * (ay - by);
@@ -738,6 +798,12 @@ internal sealed class TowerDefenseScene(GameWindow host)
             at += group.Count * group.Every * 0.6;
         }
         _spawns.Sort((a, b) => a.At.CompareTo(b.At));
+        int heal = Math.Min(_skills.WaveStarted(_towers), _stage.StartLives - _lives);
+        if (heal > 0 && _wave > 0)
+        {
+            _lives += heal;
+            _floats.Add(($"생명 +{heal}", _camX + FieldW / 2, _camY + 80, _sim, Green));
+        }
         _wave++;
     }
 
@@ -990,7 +1056,12 @@ internal sealed class TowerDefenseScene(GameWindow host)
                 return true;
         }
         if (_phase != Phase.Playing) return true;
-        if (TabAt(lx, ly) is var tab and >= 0 and <= 1) { _tab = tab; _pick = -1; return true; }
+        if (TabAt(lx, ly) is var tab and >= 0 and <= 1) { _tab = tab; _pick = -1; _selected = null; _moving = null; return true; }
+        if (SkillTower is { } st)
+        {
+            if (TowerDefenseSkills.CardAt(st, lx, ly) is var si and >= 0) { _skills.Learn(st, TowerDefenseSkills.Of(st)[si]); return true; }
+            if (ly >= PanelY) return true;
+        }
         if (CardAt(lx, ly) is var card and >= 0)
         {
             _selected = null;
@@ -1042,11 +1113,16 @@ internal sealed class TowerDefenseScene(GameWindow host)
         else if (key == Win32.VK_SPACE && _phase == Phase.Playing && (_wave == 0 || _nextWaveIn > 0)) StartWave();
         else if (key is >= '1' and <= '9')
         {
-            var cards = TabCards().ToList();
             int i = key - '1';
+            if (SkillTower is { } st)
+            {
+                if (TowerDefenseSkills.Of(st) is var known && i < known.Count) _skills.Learn(st, known[i]);
+                return true;
+            }
+            var cards = TabCards().ToList();
             if (i < cards.Count) { if (CannotBuild(TdData.Towers[cards[i]]) is { } why) host.Toast(why); else _pick = cards[i]; }
         }
-        else if (key == Win32.VK_TAB) { _tab ^= 1; _pick = -1; }
+        else if (key == Win32.VK_TAB) { if (SkillTower == null) _tab ^= 1; _pick = -1; _selected = null; _moving = null; }
         else if (PanDir(key) is { } d)
         {
             // 화살표 · WASD — 누른 순간 두 칸, 누르고 있으면 Scroll 이 이어 굴린다(사용자 요청: WASD 로도 스크롤).
@@ -1065,7 +1141,8 @@ internal sealed class TowerDefenseScene(GameWindow host)
         var (lx, ly) = Local(bx, by);
         _mouse = (lx, ly);
         _hoverButton = ButtonAt(lx, ly);
-        _hoverCard = CardAt(lx, ly);
+        _hoverSkill = SkillTower is { } st ? TowerDefenseSkills.CardAt(st, lx, ly) : -1;
+        _hoverCard = SkillTower == null ? CardAt(lx, ly) : -1;
         _hoverCell = CellAt(lx, ly);
     }
 
@@ -1100,6 +1177,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
         DrawBodies(ox, fy);
         DrawShots(ox, fy);
         DrawBeams(ox, fy);
+        _skills.DrawEffects(ox, fy, (_camX, _camY));
         host._uiClip = clipBefore;
 
         DrawTopBar(ox, oy);
@@ -1280,6 +1358,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
                 int w = enemy.MaxHp >= 800 ? 40 : 26, barY = Math.Max(oy + 2, top - 6);
                 host.FillRect(sx - w / 2 - 1, barY - 1, w + 2, 5, 0xFF000000);
                 host.FillRect(sx - w / 2, barY, (int)(w * Math.Clamp(enemy.Hp / enemy.MaxHp, 0, 1)), 3, enemy.MaxHp >= 800 ? 0xFFFF9030u : 0xFFE04040u);
+                _skills.DrawState(enemy, sx, sy, barY);
                 // 늦춰진 적 — 발밑 하늘색 고리와 HP 막대 위 하늘색 줄
                 if (_sim < enemy.SlowUntil)
                 {
@@ -1338,7 +1417,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
     }
 
     /// <summary>굵기 <paramref name="thick"/> 의 곧은 줄(맵 칸 안만).</summary>
-    private void Line(int x1, int y1, int x2, int y2, uint color, int thick)
+    internal void Line(int x1, int y1, int x2, int y2, uint color, int thick)
     {
         int n = Math.Max(1, Math.Max(Math.Abs(x2 - x1), Math.Abs(y2 - y1)));
         bool flat = Math.Abs(x2 - x1) > Math.Abs(y2 - y1);
@@ -1379,6 +1458,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
             host.StrokeRect(ox + 2, ty, TabW - 4, 32, _tab == i ? 0xFFB0D0FFu : 0xFF404C70u);
             Outlined(tabs[i], ox + 14, ty + 8, _tab == i ? 0xFFFFFFFFu : Dim, 13);
         }
+        if (SkillTower is { } st) { _skills.DrawCards(st, ox, oy, _hoverSkill); return; }
         Outlined(_tab == 0 ? $"{TowerDefenseChapterPick.NameOf(_chapter)} 병종 — 1~{Math.Min(9, TabCards().Count())} 키 · Tab 영웅" : $"{TowerDefenseChapterPick.NameOf(_chapter)} 영웅 — 하나씩만 · 둘레 타워를 세게 하는 오라", ox + TabW + 8, py + 4, Dim, 11);
         int n = 0;
         foreach (int card in TabCards())
@@ -1416,6 +1496,11 @@ internal sealed class TowerDefenseScene(GameWindow host)
             lines = [$"{def.Name} — {def.Stats.Name}  ·  {def.Cost} 골드", StatLine(def, 0, 0, 0), WeaponNote(def)];
             if (def.Hero) lines = [.. lines, AuraText(def)];
         }
+        else if (SkillTower is { } learner && _hoverSkill >= 0 && _hoverSkill < TowerDefenseSkills.Of(learner).Count)
+        {
+            lines = TowerDefenseSkills.Info(learner, _hoverSkill);
+            head = 0xFF90E8FF;
+        }
         else if (_selected is { } t)
         {
             head = t.Def.Hero ? Gold : 0xFFFFFFFF;
@@ -1423,10 +1508,10 @@ internal sealed class TowerDefenseScene(GameWindow host)
             lines = [$"{t.Def.Name} — {t.Def.Stats.Name}  ·  처치 {t.Kills}  ·  이동(M)", StatLine(t.Def, p, h, r), WeaponNote(t.Def)];
             if (t.Def.Next.Length > 0) lines = [.. lines, $"올리기(U): {string.Join(" · ", t.Def.Next.Select(n => n.Name))}"];
             if (t.Def.Hero) lines = [.. lines, AuraText(t.Def)];
-            if (p + h + r > 0) lines = [.. lines, $"오라 받는 중: {(p > 0 ? $"공격 +{p:P0} " : "")}{(h > 0 ? $"속도 +{h:P0} " : "")}{(r > 0 ? $"사거리 +{r:P0}" : "")}"];
+            if (p + h + r > 0) lines = [.. lines, $"오라 · 집중: {(p > 0 ? $"공격 +{p:P0} " : "")}{(h > 0 ? $"속도 +{h:P0} " : "")}{(r > 0 ? $"사거리 +{r:P0}" : "")}"];
         }
         if (lines == null) return;
-        int w = 300, hgt = 8 + lines.Length * 16, x0 = ox + 6, y0 = oy + PanelY - hgt - 6;
+        int w = _hoverSkill >= 0 && _selected != null ? 440 : 300, hgt = 8 + lines.Length * 16, x0 = ox + 6, y0 = oy + PanelY - hgt - 6;
         host.FillRect(x0, y0, w, hgt, 0xD0101828);
         host.StrokeRect(x0, y0, w, hgt, 0xFF6078A0);
         for (int i = 0; i < lines.Length; i++) host.UiText(lines[i], x0 + 8, y0 + 4 + i * 16, i == 0 ? head : 0xFFD8DCE8, i == 0 ? 12 : 11);
@@ -1494,7 +1579,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
         Outlined(name.Length > 3 ? name[..3] : name, sx - 14, sy + 16, color, 10);
     }
 
-    private void Circle(int cx, int cy, int r, uint color)
+    internal void Circle(int cx, int cy, int r, uint color)
     {
         if (r <= 0) return;
         int steps = Math.Max(24, r * 3);
@@ -1506,7 +1591,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
         }
     }
 
-    private void Ellipse(int cx, int cy, int rx, int ry, uint color)
+    internal void Ellipse(int cx, int cy, int rx, int ry, uint color)
     {
         for (int i = 0; i < 48; i++)
         {

@@ -243,6 +243,7 @@
                                 </DataGridTextColumn>
                                 <DataGridTextColumn Binding="{Binding Key}" Header="키(비면 이름)" />
                                 <DataGridTextColumn Width="1.5*" Binding="{Binding UpgradesText}" Header="다음 타워(키, 쉼표로)" />
+                                <DataGridTextColumn Width="1.5*" Binding="{Binding SkillsText}" Header="배울 어빌리티(이름, 쉼표로 넷까지)" />
                             </DataGrid.Columns>
                         </DataGrid>
                     </DockPanel>
