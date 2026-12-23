@@ -981,7 +981,8 @@ internal sealed unsafe partial class GameWindow : IDisposable
                 Btl.ScrollAbilityMenu(-(short)(((long)wParam >> 16) & 0xFFFF) / 120);   // 어빌리티 목록은 8줄 창 — 휠로 굴린다(ba-20 G12)
                 return IntPtr.Zero;
             case Win32.WM_MOUSEWHEEL when _towerDef is { Open: true }:
-                return IntPtr.Zero;   // 타워 디펜스는 화면이 고정이다
+                _towerDef.OnWheel((short)(((long)wParam >> 16) & 0xFFFF) / 120);   // 맵을 키우고 줄인다(td-21)
+                return IntPtr.Zero;
             case Win32.WM_MOUSEWHEEL when Sys.SystemOpen || Btl.LevelUpOpen || Btl._abilityMenu || Mos._mosesOpen:
                 return IntPtr.Zero;   // 창이 떠 있으면 휠이 뒤의 카메라를 굴리지 않는다
             case Win32.WM_MOUSEWHEEL:
