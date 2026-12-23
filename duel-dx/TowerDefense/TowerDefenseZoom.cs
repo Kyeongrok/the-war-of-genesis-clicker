@@ -7,26 +7,35 @@ namespace DuelDx;
 /// 1배로 그린 뒤 맵 칸에 늘이거나 줄여 옮긴다. 막대 · 카드 · 글은 배율을 안 탄다.
 /// </summary>
 /// <param name="host">판을 잠깐 딴 판으로 갈아 끼울 창.</param>
-/// <param name="width">맵 칸의 폭 · <paramref name="height"/> 높이(판 픽셀).</param>
-internal sealed class TowerDefenseZoom(GameWindow host, int width, int height)
+internal sealed class TowerDefenseZoom(GameWindow host)
 {
     /// <summary>휠 한 칸마다의 배율 — 1 보다 작은 쪽은 싸움터가 다 들어오는 배율(<see cref="_min"/>)에서 멈춘다.</summary>
     private static readonly double[] Steps = [0.4, 0.5, 0.65, 0.8, 1, 1.25, 1.5, 2, 2.5, 3];
 
+    /// <summary>맵 칸의 넓이(판 픽셀) — 짓기 칸을 어디 두느냐에 따라 바뀐다(td-25).</summary>
+    private int _width = 1, _height = 1;
     private double _min = 1;
     private uint[] _canvas = [];
 
     internal double Scale { get; private set; } = 1;
 
     /// <summary>지금 배율로 맵 칸에 보이는 넓이(맵 픽셀).</summary>
-    internal int SeenW => (int)Math.Ceiling(width / Scale);
-    internal int SeenH => (int)Math.Ceiling(height / Scale);
+    internal int SeenW => (int)Math.Ceiling(_width / Scale);
+    internal int SeenH => (int)Math.Ceiling(_height / Scale);
 
     /// <summary>새 싸움터 — 1배로 되돌리고, 가장 작은 배율을 싸움터가 다 들어오는 만큼으로(화면보다 작은 싸움터는 1).</summary>
-    internal void Reset(int areaW, int areaH)
+    internal void Reset(int fieldW, int fieldH, int areaW, int areaH)
     {
         Scale = 1;
-        _min = Math.Clamp(Math.Min(width / (double)Math.Max(1, areaW), height / (double)Math.Max(1, areaH)), Steps[0], 1);
+        Resize(fieldW, fieldH, areaW, areaH);
+    }
+
+    /// <summary>맵 칸의 넓이가 바뀌었다 — 배율은 그대로 두되 새 가장 작은 배율보다 작으면 올린다.</summary>
+    internal void Resize(int fieldW, int fieldH, int areaW, int areaH)
+    {
+        (_width, _height) = (fieldW, fieldH);
+        _min = Math.Clamp(Math.Min(_width / (double)Math.Max(1, areaW), _height / (double)Math.Max(1, areaH)), Steps[0], 1);
+        Scale = Math.Max(Scale, _min);
     }
 
     /// <summary>휠 <paramref name="notches"/> 칸(+ 는 키우기). 배율이 바뀌었으면 true.</summary>
@@ -68,16 +77,16 @@ internal sealed class TowerDefenseZoom(GameWindow host, int width, int height)
         bool whole = Scale == Math.Floor(Scale);
         int seenW = SeenW, seenH = SeenH;
         // 가로 자리는 줄마다 같다 — 한 번만 센다
-        var at = new int[width];
-        var part = new uint[width];
-        for (int x = 0; x < width; x++) (at[x], part[x]) = Source(x, seenW);
-        for (int y = 0; y < height; y++)
+        var at = new int[_width];
+        var part = new uint[_width];
+        for (int x = 0; x < _width; x++) (at[x], part[x]) = Source(x, seenW);
+        for (int y = 0; y < _height; y++)
         {
             int by = top + y;
             if ((uint)by >= boardH) continue;
             var (sy, fy) = Source(y, seenH);
             int row = sy * stride, next = Math.Min(sy + 1, seenH - 1) * stride;
-            for (int x = 0; x < width; x++)
+            for (int x = 0; x < _width; x++)
             {
                 int bx = left + x;
                 if ((uint)bx >= boardW) continue;

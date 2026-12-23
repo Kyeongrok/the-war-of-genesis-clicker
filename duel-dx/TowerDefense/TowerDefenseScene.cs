@@ -23,8 +23,15 @@ internal sealed class TowerDefenseScene(GameWindow host)
 {
     internal bool Open;
 
-    private const int FieldW = MosesScene.MosesW, FieldH = 400, PanelY = 400, Top = 36, ViewH = FieldH - Top, Cell = ObtMap.CellWidth, CellH = ObtMap.CellHeight;
-    private const int CardW = 56, CardH = 54, CardY = PanelY + 22, TabW = 56;
+    private const int FrameW = TowerDefenseLayout.FrameW, Top = TowerDefenseLayout.Top, Cell = ObtMap.CellWidth, CellH = ObtMap.CellHeight;
+    private const int CardW = TowerDefenseLayout.CardW, CardH = TowerDefenseLayout.CardH;
+
+    /// <summary>짓기 칸의 자리(아래 · 왼쪽 · 오른쪽, td-25)와 거기 따라 바뀌는 맵 칸.</summary>
+    internal TowerDefenseLayout Layout { get; } = new();
+    private int FieldX => Layout.FieldX;
+    private int FieldW => Layout.FieldW;
+    private int FieldBottom => Layout.FieldBottom;
+    private int ViewH => Layout.ViewH;
     private const uint Gold = 0xFFFFD860, Red = 0xFFFF7070, Green = 0xFF80F080, Dim = 0xFF98A0B8;
 
     private enum Phase { Playing, Won, Lost, Select, Chapter }
@@ -86,7 +93,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
     private ObtMapImage? _img;
     private int _camX, _camY;
     /// <summary>맵 칸의 배율(휠, td-21) — _camX/_camY 는 늘 맵 픽셀이고, 화면 자리는 <see cref="OnField"/> 로 바꾼다.</summary>
-    private readonly TowerDefenseZoom _zoom = new(host, FieldW, ViewH);
+    private readonly TowerDefenseZoom _zoom = new(host);
     /// <summary>그림이 없는 인물의 이름표 — 글은 배율을 안 타게 맵을 옮긴 뒤 그린다(맵 픽셀 자리).</summary>
     private readonly List<(string Name, int X, int Y, uint Color)> _tags = [];
     /// <summary>싸움터 — 걸을 수 있는 칸 · 길 잇기(편집기와 같은 셈)와 싸움터 네모. 화면보다 크면 _camX/_camY 가 그 안을 굴러다닌다(td-8).</summary>
@@ -180,6 +187,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
         if (host.Cols != TitleBoardCols || host.Rows != TitleBoardRows) { host.ResizeBoard(TitleBoardCols, TitleBoardRows); host._battleLoaded = false; }
         Open = true;
         _save = TowerDefenseSave.Load();
+        Layout.Dock = _save.Dock;
         host.StopMusic();
         if (stageIndex < 0 && TdData.Stages.Length > 1)
         {
@@ -286,7 +294,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
         }
         _area = TowerDefenseBook.Area(_img, _map.CamX, _map.CamY, _map.AreaW, _map.AreaH);
         _field = new TdField(_img, _area, _map.Open, _map.Blocked);
-        _zoom.Reset(_area.W, _area.H);
+        _zoom.Reset(FieldW, ViewH, _area.W, _area.H);
         MoveCamera(_area.X, _area.Y);
         BuildPath();
     }
@@ -333,8 +341,9 @@ internal sealed class TowerDefenseScene(GameWindow host)
         double now = host._lastTime, dt = _scrollClock < 0 ? 0 : Math.Min(0.1, now - _scrollClock);
         _scrollClock = now;
         if (_phase != Phase.Playing || _mouse.X < 0) return;
-        int dx = _mouse.X < 18 ? -1 : _mouse.X >= FieldW - 18 ? 1 : 0;
-        int dy = _mouse.Y >= Top && _mouse.Y < Top + 18 ? -1 : _mouse.Y >= FieldH - 18 && _mouse.Y < FieldH ? 1 : 0;
+        bool panel = Layout.OnPanel(_mouse.X, _mouse.Y);   // 짓기 칸 위에서는 안 굴린다 — 카드를 고르는데 맵이 밀린다
+        int dx = panel ? 0 : _mouse.X < FieldX + 18 ? -1 : _mouse.X >= FieldX + FieldW - 18 ? 1 : 0;
+        int dy = panel ? 0 : _mouse.Y >= Top && _mouse.Y < Top + 18 ? -1 : _mouse.Y >= FieldBottom - 18 && _mouse.Y < FieldBottom ? 1 : 0;
         if (dx != 0 || dy != 0) Pan(dx * 420 * dt / _zoom.Scale, dy * 420 * dt / _zoom.Scale);
         // 화살표 · WASD 를 누르고 있으면 — 첫 두 칸 뒤 0.25초부터 초당 420px 로 이어 굴린다.
         if (host.Focused && _panHeldSince >= 0 && now - _panHeldSince >= 0.25)
@@ -382,12 +391,24 @@ internal sealed class TowerDefenseScene(GameWindow host)
     /// <summary>휠 — 커서 밑의 맵 자리를 붙든 채 키우고 줄인다(td-21).</summary>
     internal void OnWheel(int notches)
     {
-        var (lx, ly) = (_mouse.X, _mouse.Y - Top);
-        if (_phase != Phase.Playing || _img == null || lx < 0 || lx >= FieldW || ly < 0 || ly >= ViewH) return;
+        if (_phase != Phase.Playing || _img == null || !Layout.OnMap(_mouse.X, _mouse.Y)) return;
+        var (lx, ly) = (_mouse.X - FieldX, _mouse.Y - Top);
         double wx = _camX + lx / _zoom.Scale, wy = _camY + ly / _zoom.Scale;
         if (!_zoom.Turn(notches)) return;
         MoveCamera((int)Math.Round(wx - lx / _zoom.Scale), (int)Math.Round(wy - ly / _zoom.Scale));
         _hoverCell = CellAt(_mouse.X, _mouse.Y);
+    }
+
+    /// <summary>짓기 칸을 아래 → 왼쪽 → 오른쪽으로 옮긴다(td-25) — 보던 가운데와 배율은 두고, 고른 자리는 다음에도 쓴다.</summary>
+    private void CycleDock()
+    {
+        int cx = _camX + _zoom.SeenW / 2, cy = _camY + _zoom.SeenH / 2;
+        Layout.Dock = Layout.Dock switch { TdDock.Bottom => TdDock.Left, TdDock.Left => TdDock.Right, _ => TdDock.Bottom };
+        _zoom.Resize(FieldW, ViewH, _area.W, _area.H);
+        MoveCamera(cx - _zoom.SeenW / 2, cy - _zoom.SeenH / 2);
+        _hoverCard = _hoverSkill = -1;
+        _save.Dock = Layout.Dock;
+        _save.Write();
     }
 
     private (double X, double Y, Facing Facing) PointAt(double dist)
@@ -546,7 +567,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
     {
         if (clip == null) return;
         var (ox, _) = host.Mos.MosesOrigin();
-        float sx = ox + OnField(x, 0).X;
+        float sx = ox + FieldX + OnField(x, 0).X;
         double t0 = host._lastTime;
         foreach (var (start, sound) in clip.Sounds) host._pendingSounds.Add((t0 + start / TicksPerSecond / _speed, sound, sx));
         foreach (var (start, obs, motion, _, _, _, _) in clip.Children)
@@ -561,7 +582,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
     private void PlayPart1(int sound, double x)
     {
         var (ox, _) = host.Mos.MosesOrigin();
-        host._pendingSounds.Add((host._lastTime, Part1Game.ObsBase + sound, ox + OnField(x, 0).X));
+        host._pendingSounds.Add((host._lastTime, Part1Game.ObsBase + sound, ox + FieldX + OnField(x, 0).X));
     }
 
     /// <summary>탄이 닿을 때의 소리 — 화살 · 던지기는 CSound 2038, 화살 · 총알은 맞은 자리 그림(183)의 소리 키도(전투와 같다).</summary>
@@ -942,8 +963,8 @@ internal sealed class TowerDefenseScene(GameWindow host)
         if (t.Def.Next.Length == 1) items.Add(("up", "올리기"));
         items.Add(("sell", "팔기"));
         var (tx, ty) = OnField(t.X, t.Y - 28);
-        int cx = Math.Clamp(tx, RingR + RingBtn, FieldW - RingR - RingBtn);
-        int cy = Math.Clamp(Top + ty, Top + RingR + RingBtn, FieldH - RingBtn - 4);
+        int cx = FieldX + Math.Clamp(tx, RingR + RingBtn, FieldW - RingR - RingBtn);
+        int cy = Math.Clamp(Top + ty, Top + RingR + RingBtn, FieldBottom - RingBtn - 4);
         for (int i = 0; i < items.Count; i++)
         {
             // 위쪽 반원에 고르게 — 셋이면 −150° · −90° · −30°, 둘이면 −135° · −45°
@@ -989,8 +1010,8 @@ internal sealed class TowerDefenseScene(GameWindow host)
 
     private (int Col, int Row) CellAt(int lx, int ly)
     {
-        if (_img is not { } m || lx < 0 || ly < Top || lx >= FieldW || ly >= FieldH) return (-1, -1);
-        int x = (int)(lx / _zoom.Scale) + _camX, y = (int)((ly - Top) / _zoom.Scale) + _camY, col = x / Cell;
+        if (_img is not { } m || !Layout.OnMap(lx, ly)) return (-1, -1);
+        int x = (int)((lx - FieldX) / _zoom.Scale) + _camX, y = (int)((ly - Top) / _zoom.Scale) + _camY, col = x / Cell;
         // 높이 때문에 겹치면 앞(아래) 줄이 이긴다 — 판의 RowAt 과 같은 셈.
         for (int row = m.Rows - 1; row >= 0; row--)
         {
@@ -1011,19 +1032,19 @@ internal sealed class TowerDefenseScene(GameWindow host)
                 var st = TdData.Stages[i];
                 string mark = RecordText(st.Id, st.Waves.Length) is { Length: > 0 } r ? "  " + r : "";
                 int col = i / 8, cols = Math.Min(2, (TdData.Stages.Length + 7) / 8), w = cols == 1 ? 360 : 290;
-                yield return ($"stage:{i}", $"{i + 1}. {st.Map.Name}{mark}", FieldW / 2 - (cols * (w + 10) - 10) / 2 + col * (w + 10), 92 + i % 8 * 36, w, 28);
+                yield return ($"stage:{i}", $"{i + 1}. {st.Map.Name}{mark}", FrameW / 2 - (cols * (w + 10) - 10) / 2 + col * (w + 10), 92 + i % 8 * 36, w, 28);
             }
-            yield return ("editor", "편집기", FieldW / 2 - 130, 400, 120, 28);
-            yield return ("leave", "타이틀로", FieldW / 2 + 10, 400, 120, 28);
+            yield return ("editor", "편집기", FrameW / 2 - 130, 400, 120, 28);
+            yield return ("leave", "타이틀로", FrameW / 2 + 10, 400, 120, 28);
             yield break;
         }
         if (_phase == Phase.Chapter)
         {
             foreach (var row in TowerDefenseChapterPick.Rows()) yield return row;
             bool back = TdData.Stages.Length > 1;
-            if (back) yield return ("stages", "스테이지", FieldW / 2 - 195, 416, 120, 28);
-            yield return ("editor", "편집기", FieldW / 2 - (back ? 60 : 130), 416, 120, 28);
-            yield return ("leave", "타이틀로", FieldW / 2 + (back ? 75 : 10), 416, 120, 28);
+            if (back) yield return ("stages", "스테이지", FrameW / 2 - 195, 416, 120, 28);
+            yield return ("editor", "편집기", FrameW / 2 - (back ? 60 : 130), 416, 120, 28);
+            yield return ("leave", "타이틀로", FrameW / 2 + (back ? 75 : 10), 416, 120, 28);
             yield break;
         }
         if (_phase != Phase.Playing)
@@ -1033,21 +1054,23 @@ internal sealed class TowerDefenseScene(GameWindow host)
                 ? [("again", "다시"), ("chapters", "챕터"), ("stages", "스테이지"), ("leave", "타이틀로")]
                 : [("again", "다시 하기"), ("chapters", "챕터"), ("leave", "타이틀로")];
             int w = (330 - 6 * (ends.Length - 1)) / ends.Length;
-            for (int i = 0; i < ends.Length; i++) yield return (ends[i].Item1, ends[i].Item2, FieldW / 2 - 165 + i * (w + 6), 250, w, 28);
+            for (int i = 0; i < ends.Length; i++) yield return (ends[i].Item1, ends[i].Item2, FrameW / 2 - 165 + i * (w + 6), 250, w, 28);
             yield break;
         }
         string wave = _wave >= _stage.Waves.Length ? "마지막 웨이브" : _nextWaveIn > 0 ? $"다음 웨이브 {Math.Ceiling(_nextWaveIn)} (Space)" : _wave == 0 ? "웨이브 시작 (Space)" : "웨이브 진행 중";
-        yield return ("editor", "편집기", FieldW - 374, 6, 50, 24);
-        yield return ("wave", wave, FieldW - 320, 6, 158, 24);
-        yield return ("speed", $"속도 x{_speed}", FieldW - 156, 6, 72, 24);
-        yield return ("leave", "나가기", FieldW - 78, 6, 72, 24);
+        yield return ("editor", "편집기", FrameW - 374, 6, 50, 24);
+        yield return ("wave", wave, FrameW - 320, 6, 158, 24);
+        yield return ("speed", $"속도 x{_speed}", FrameW - 156, 6, 72, 24);
+        yield return ("leave", "나가기", FrameW - 78, 6, 72, 24);
+        var dock = Layout.DockButton;
+        yield return ("dock", $"UI {Layout.Dock switch { TdDock.Left => "왼쪽", TdDock.Right => "오른쪽", _ => "아래" }} (P)", dock.X, dock.Y, dock.W, dock.H);
         if (_selected != null)
         {
-            yield return ("sell", $"팔기(X) +{(int)(_selected.Spent * TdData.SellRate)}", FieldW - 132, PanelY - 34, 126, 26);
+            yield return ("sell", $"팔기(X) +{(int)(_selected.Spent * TdData.SellRate)}", FieldX + FieldW - 132, FieldBottom - 34, 126, 26);
             // 올리기 — 팔기 위로 쌓는다(다음 타워마다 하나)
             var next = _selected.Def.Next;
             for (int i = 0; i < next.Length; i++)
-                yield return ($"up:{i}", $"▲ {next[i].Name} {next[i].Cost}", FieldW - 166, PanelY - 64 - i * 30, 160, 26);
+                yield return ($"up:{i}", $"▲ {next[i].Name} {next[i].Cost}", FieldX + FieldW - 166, FieldBottom - 64 - i * 30, 160, 26);
         }
     }
 
@@ -1056,17 +1079,14 @@ internal sealed class TowerDefenseScene(GameWindow host)
 
     private int CardAt(int lx, int ly)
     {
-        if (ly < CardY || ly >= CardY + CardH) return -1;
         int i = 0;
         foreach (int card in TabCards())
-        {
-            int x = TabW + 6 + i++ * (CardW + 2);
-            if (lx >= x && lx < x + CardW) return card;
-        }
+            if (TowerDefenseLayout.Inside(Layout.Card(i++), lx, ly)) return card;
         return -1;
     }
 
-    private int TabAt(int lx, int ly) => lx >= 2 && lx < TabW && ly >= PanelY + 4 && ly < PanelY + 76 ? (ly - PanelY - 4) / 36 : -1;
+    private int TabAt(int lx, int ly) =>
+        TowerDefenseLayout.Inside(Layout.Tab(0), lx, ly) ? 0 : TowerDefenseLayout.Inside(Layout.Tab(1), lx, ly) ? 1 : -1;
 
     internal bool OnClick(int bx, int by)
     {
@@ -1084,6 +1104,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
             case "leave": Leave(); return true;
             case "wave": if (_wave < _stage.Waves.Length && (_wave == 0 || _nextWaveIn > 0)) StartWave(); return true;
             case "speed": _speed = _speed == 1 ? 2 : _speed == 2 ? 3 : 1; return true;
+            case "dock": CycleDock(); return true;
             case "sell": if (_selected != null) Sell(_selected); return true;
             case { } up when up.StartsWith("up:", StringComparison.Ordinal):
                 if (_selected is { } sel && int.Parse(up[3..]) is var ui && ui < sel.Def.Next.Length) Upgrade(sel, sel.Def.Next[ui]);
@@ -1093,8 +1114,8 @@ internal sealed class TowerDefenseScene(GameWindow host)
         if (TabAt(lx, ly) is var tab and >= 0 and <= 1) { _tab = tab; _pick = -1; _selected = null; _moving = null; return true; }
         if (SkillTower is { } st)
         {
-            if (TowerDefenseSkills.CardAt(st, lx, ly) is var si and >= 0) { _skills.Learn(st, TowerDefenseSkills.Of(st)[si]); return true; }
-            if (ly >= PanelY) return true;
+            if (_skills.CardAt(st, lx, ly) is var si and >= 0) { _skills.Learn(st, TowerDefenseSkills.Of(st)[si]); return true; }
+            if (Layout.OnPanel(lx, ly)) return true;
         }
         if (CardAt(lx, ly) is var card and >= 0)
         {
@@ -1106,7 +1127,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
             return true;
         }
         if (RingAt(lx, ly) is { } ring) { DoRing(ring); return true; }
-        if (ly >= FieldH || ly < Top) return true;
+        if (Layout.OnPanel(lx, ly) || ly >= FieldBottom || ly < Top) return true;
         var (col, row) = CellAt(lx, ly);
         if (_moving != null) { if (col >= 0) MoveTo(_moving, col, row); return true; }
         if (_pick >= 0) { Place(col, row); return true; }
@@ -1163,6 +1184,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
             Pan(d.X * Cell * 2, d.Y * CellH * 2);
             _panHeldSince = host._lastTime;
         }
+        else if (key == 'P' && _phase == Phase.Playing) CycleDock();
         else if (key == 'M' && _selected is { } mv) { if (_moving == mv) _moving = null; else BeginMove(mv); }
         else if (key is 'X' or 0x2E && _selected != null) Sell(_selected);   // 팔기 — S 는 스크롤에 내주었다
         else if (key == 'U' && _selected is { } sel && sel.Def.Next is { Length: > 0 } next) Upgrade(sel, next[0]);
@@ -1175,7 +1197,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
         var (lx, ly) = Local(bx, by);
         _mouse = (lx, ly);
         _hoverButton = ButtonAt(lx, ly);
-        _hoverSkill = SkillTower is { } st ? TowerDefenseSkills.CardAt(st, lx, ly) : -1;
+        _hoverSkill = SkillTower is { } st ? _skills.CardAt(st, lx, ly) : -1;
         _hoverCard = SkillTower == null ? CardAt(lx, ly) : -1;
         _hoverCell = CellAt(lx, ly);
     }
@@ -1201,8 +1223,8 @@ internal sealed class TowerDefenseScene(GameWindow host)
         }
         Scroll();
         _tags.Clear();
-        _zoom.Render(ox, fy, DrawField);
-        DrawFieldLabels(ox, fy);
+        _zoom.Render(ox + FieldX, fy, DrawField);
+        DrawFieldLabels(ox + FieldX, fy);
 
         DrawTopBar(ox, oy);
         DrawPanel(ox, oy);
@@ -1211,12 +1233,12 @@ internal sealed class TowerDefenseScene(GameWindow host)
         foreach (var (text, x, y, at, color) in _floats)
         {
             var (tx, ty) = OnField(x, y - (_sim - at) * 30);
-            int sx = ox + tx, sy = fy + ty;
-            if (sy > fy && sy < oy + FieldH) Outlined(text, sx - text.Length * 3, sy, color, 12);
+            int sx = ox + FieldX + tx, sy = fy + ty;
+            if (tx >= 0 && tx < FieldW && sy > fy && sy < oy + FieldBottom) Outlined(text, sx - text.Length * 3, sy, color, 12);
         }
         GoldMeter.Draw(_gold, host._lastTime, ox + 8, oy + 9);   // 떨어지는 「-값」이 맵 위로 내려와 맵보다 뒤에 그린다
         if (_phase != Phase.Playing) DrawResult(ox, oy);
-        if (_loading is { IsCompleted: false }) Outlined($"인물 그림을 불러오는 중… {_loaded}/{_toLoad}", ox + 8, oy + FieldH - 22, Dim, 11);
+        if (_loading is { IsCompleted: false }) Outlined($"인물 그림을 불러오는 중… {_loaded}/{_toLoad}", ox + FieldX + 8, oy + FieldBottom - 22, Dim, 11);
         host.DrawToast();
     }
 
@@ -1491,40 +1513,64 @@ internal sealed class TowerDefenseScene(GameWindow host)
 
     private void DrawTopBar(int ox, int oy)
     {
-        host.FillRect(ox, oy, FieldW, Top, 0xFF10141E);
-        host.FillRect(ox, oy + Top - 1, FieldW, 1, 0xFF404C70);
+        host.FillRect(ox, oy, FrameW, Top, 0xFF10141E);
+        host.FillRect(ox, oy + Top - 1, FrameW, 1, 0xFF404C70);
         Outlined($"생명 {_lives}", ox + 100, oy + 9, _lives <= 5 ? Red : Green, 13);
         int best = _save.BestWave.GetValueOrDefault(ChapterKey(_stage.Id, _chapter));
         Outlined($"웨이브 {_wave}/{_stage.Waves.Length}", ox + 172, oy + (best > 0 ? 3 : 9), 0xFFFFFFFF, 13);
         if (best > 0) Outlined($"최고 {best}", ox + 174, oy + 21, Dim, 9);   // 웨이브 밑 — 오른쪽에 「편집기」 단추가 선다(td-6)
         foreach (var (id, label, x, y, w, h) in Buttons())
-            if (y < FieldH - 40 && _phase == Phase.Playing) host.Part1TitleScr.DrawButton(ox + x, oy + y, w, h, label, _hoverButton == id);
+            if (y < Top && _phase == Phase.Playing) host.Part1TitleScr.DrawButton(ox + x, oy + y, w, h, label, _hoverButton == id);
     }
 
     private void DrawPanel(int ox, int oy)
     {
-        int py = oy + PanelY;
-        host.FillRect(ox, py, FieldW, 80, 0xFF141A2C);
-        host.FillRect(ox, py, FieldW, 1, 0xFF6078A0);
+        var area = Layout.Panel;
+        host.FillRect(ox + area.X, oy + area.Y, area.W, area.H, 0xFF141A2C);
+        if (Layout.Side) host.FillRect(ox + (Layout.Dock == TdDock.Left ? area.X + area.W - 1 : area.X), oy + area.Y, 1, area.H, 0xFF6078A0);
+        else host.FillRect(ox + area.X, oy + area.Y, area.W, 1, 0xFF6078A0);
         string[] tabs = ["병종", "영웅"];
         for (int i = 0; i < 2; i++)
         {
-            int ty = py + 4 + i * 36;
-            host.FillRect(ox + 2, ty, TabW - 4, 32, _tab == i ? 0xFF34407Au : 0xFF20283Eu);
-            host.StrokeRect(ox + 2, ty, TabW - 4, 32, _tab == i ? 0xFFB0D0FFu : 0xFF404C70u);
-            Outlined(tabs[i], ox + 14, ty + 12, _tab == i ? 0xFFFFFFFFu : Dim, 13);
+            var (tx, ty, tw, th) = Layout.Tab(i);
+            (tx, ty) = (ox + tx, oy + ty);
+            host.FillRect(tx, ty, tw, th, _tab == i ? 0xFF34407Au : 0xFF20283Eu);
+            host.StrokeRect(tx, ty, tw, th, _tab == i ? 0xFFB0D0FFu : 0xFF404C70u);
+            Outlined(tabs[i], tx + 12, ty + 12, _tab == i ? 0xFFFFFFFFu : Dim, 13);
             // 단축키 — Tab 이 두 탭을 오간다(td-20)
-            host.FillRect(ox + 3, ty + 1, 22, 11, 0xD0000000);
-            Outlined("Tab", ox + 5, ty, _tab == i ? Dim : 0xFFFFFFFFu, 9);
+            host.FillRect(tx + 1, ty + 1, 22, 11, 0xD0000000);
+            Outlined("Tab", tx + 3, ty, _tab == i ? Dim : 0xFFFFFFFFu, 9);
+        }
+        if (Buttons().FirstOrDefault(b => b.Id == "dock") is { Id: not null } dock)
+        {
+            bool hot = _hoverButton == dock.Id;
+            host.FillRect(ox + dock.X, oy + dock.Y, dock.W, dock.H, hot ? 0xFF305080u : 0xFF20283Eu);
+            host.StrokeRect(ox + dock.X, oy + dock.Y, dock.W, dock.H, hot ? 0xFFB0D0FFu : 0xFF404C70u);
+            Outlined(dock.Label, ox + dock.X + (dock.W - dock.Label.Length * 8) / 2, oy + dock.Y + dock.H / 2 - 8, hot ? 0xFFFFFFFFu : Dim, 11);
         }
         if (SkillTower is { } st) { _skills.DrawCards(st, ox, oy, _hoverSkill); return; }
-        if (_pick >= 0) Outlined($"{TdData.Towers[_pick].Name} — {StatLine(TdData.Towers[_pick], 0, 0, 0)}  ·  칸을 눌러 배치, Esc 취소", ox + TabW + 8, py + 4, 0xFFFFFFFF, 11);
-        else Outlined(_tab == 0 ? $"{TowerDefenseChapterPick.NameOf(_chapter)} 병종" : $"{TowerDefenseChapterPick.NameOf(_chapter)} 영웅 — 하나씩만 · 둘레 타워를 세게 하는 오라", ox + TabW + 8, py + 4, Dim, 11);
+        var (hx, hy) = (ox + Layout.Title.X, oy + Layout.Title.Y);
+        string chapter = TowerDefenseChapterPick.NameOf(_chapter);
+        if (Layout.Side)
+        {
+            // 옆은 폭이 좁다 — 제목은 짧게, 고른 타워의 수치는 카드 밑에 한 줄씩
+            Outlined($"{chapter} {(_tab == 0 ? "병종" : "영웅")}", hx, hy, Dim, 10);
+            if (_pick >= 0)
+            {
+                var def = TdData.Towers[_pick];
+                int below = oy + Layout.BelowCards(TabCards().Count());
+                string[] stats = [$"{def.Name} · {TowerDefenseIcons.NameOf(def.Weapon)}", .. StatLine(def, 0, 0, 0).Split("  ·  "), "칸을 눌러 배치"];
+                for (int i = 0; i < stats.Length && below + i * 14 + 14 < oy + Layout.DockButton.Y; i++) Outlined(stats[i], hx, below + i * 14, i == 0 ? 0xFFFFFFFFu : Dim, 11);
+            }
+        }
+        else if (_pick >= 0) Outlined($"{TdData.Towers[_pick].Name} — {StatLine(TdData.Towers[_pick], 0, 0, 0)}  ·  칸을 눌러 배치, Esc 취소", hx, hy, 0xFFFFFFFF, 11);
+        else Outlined(_tab == 0 ? $"{chapter} 병종" : $"{chapter} 영웅 — 하나씩만 · 둘레 타워를 세게 하는 오라", hx, hy, Dim, 11);
         int n = 0;
         foreach (int card in TabCards())
         {
             var def = TdData.Towers[card];
-            int x = ox + TabW + 6 + n++ * (CardW + 2), y = oy + CardY;
+            var (x, y, _, _) = Layout.Card(n++);
+            (x, y) = (ox + x, oy + y);
             bool built = HeroBuilt(def), poor = _gold < def.Cost;
             host.FillRect(x, y, CardW, CardH, _pick == card ? 0xFF3A5A30u : _hoverCard == card ? 0xFF2C3860u : 0xFF1E2640u);
             var clipBefore = host._uiClip;
@@ -1543,6 +1589,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
                 host.FillRect(x + 1, y + 1, 13, 14, 0xD0000000);
                 Outlined(n.ToString(), x + 4, y + 1, built || poor ? Dim : 0xFFFFFFFFu, 11);
             }
+            TowerDefenseIcons.Draw(host, def.Weapon, x + CardW - 1 - TowerDefenseIcons.Size, y + 1, built || poor);
         }
     }
 
@@ -1577,11 +1624,13 @@ internal sealed class TowerDefenseScene(GameWindow host)
             if (p + h + r > 0) lines = [.. lines, $"오라 · 집중: {(p > 0 ? $"공격 +{p:P0} " : "")}{(h > 0 ? $"속도 +{h:P0} " : "")}{(r > 0 ? $"사거리 +{r:P0}" : "")}"];
         }
         if (lines == null) return;
-        int w = _hoverSkill >= 0 && _selected != null ? 440 : 300, hgt = 8 + lines.Length * 16, x0 = ox + 6, y0 = oy + PanelY - hgt - 6;
+        int w = _hoverSkill >= 0 && _selected != null ? 440 : 300, hgt = 8 + lines.Length * 16, x0 = ox + FieldX + 6, y0 = oy + FieldBottom - hgt - 6;
+        // 옆에 두면 맵 칸이 좁아 넓은 상자(어빌리티)가 올리기 · 팔기 단추와 겹친다 — 단추 위로
+        if (Layout.Side && _selected is { } up && card < 0 && w > 300) y0 -= 34 + up.Def.Next.Length * 30;
         // 맵에 대고 놓을 칸을 고르는 동안은 상자를 치운다 — 배치 칸 · 입구를 가렸다(td-22, 수치는 카드 위 제목 줄에). 고른 타워의 상자도 마우스가 그 밑을 짚으면 비킨다.
-        bool onMap = _mouse.X >= 0 && _mouse.X < FieldW && _mouse.Y >= Top && _mouse.Y < FieldH;
+        bool onMap = Layout.OnMap(_mouse.X, _mouse.Y);
         bool placing = onMap && _hoverCard < 0 && (_pick >= 0 || _moving != null);
-        bool under = onMap && _mouse.X >= 6 && _mouse.X < 6 + w && _mouse.Y >= y0 - oy;
+        bool under = onMap && _mouse.X >= FieldX + 6 && _mouse.X < FieldX + 6 + w && _mouse.Y >= y0 - oy;
         if (!placing && !under)
         {
             host.FillRect(x0, y0, w, hgt, 0xD0101828);
@@ -1607,6 +1656,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
         TdWeapon.GreatSword => "대검 — 둘레의 적까지 함께 벤다",
         TdWeapon.Bow => "활 — 멀리서 빠르게 쏜다",
         TdWeapon.Gun => "총 — 멀리서 세게 쏜다",
+        TdWeapon.Beam => def.Stats.Pierce > 1 ? $"광선 — 겨눈 쪽 한 줄 {def.Stats.Pierce}명까지 꿰뚫는다" : "광선 — 멀리서 쏜다",
         TdWeapon.Magic => "마법 — 맞은 자리 둘레에 폭발",
         TdWeapon.Frost => $"냉기 — 맞은 자리 둘레 적을 {def.Stats.SlowSeconds:0}초 동안 {def.Stats.Slow:P0} 느리게",
         _ => "장검 — 고르게 센 근접 공격",
@@ -1623,19 +1673,19 @@ internal sealed class TowerDefenseScene(GameWindow host)
     /// <summary>스테이지 고르기 — 편집기(타워 디펜스)에서 스테이지를 둘 이상 만들면 타이틀 단추가 이 창을 연다.</summary>
     private void DrawSelect(int ox, int oy)
     {
-        host.FillRect(ox, oy, FieldW, 480, 0xFF0C1018);
-        Outlined("타워 디펜스(개발중) — 스테이지", ox + FieldW / 2 - 110, oy + 40, Gold, 20);
+        host.FillRect(ox, oy, FrameW, 480, 0xFF0C1018);
+        Outlined("타워 디펜스(개발중) — 스테이지", ox + FrameW / 2 - 110, oy + 40, Gold, 20);
         foreach (var (id, label, x, y, w, h) in Buttons()) host.Part1TitleScr.DrawButton(ox + x, oy + y, w, h, label, _hoverButton == id);
     }
 
     private void DrawResult(int ox, int oy)
     {
-        host.FillRect(ox + FieldW / 2 - 170, oy + 150, 340, 145, 0xE0101828);
-        host.StrokeRect(ox + FieldW / 2 - 170, oy + 150, 340, 145, _phase == Phase.Won ? Gold : Red);
+        host.FillRect(ox + FrameW / 2 - 170, oy + 150, 340, 145, 0xE0101828);
+        host.StrokeRect(ox + FrameW / 2 - 170, oy + 150, 340, 145, _phase == Phase.Won ? Gold : Red);
         string title = _phase == Phase.Won ? "방어 성공!" : "방어 실패";
-        Outlined(title, ox + FieldW / 2 - title.Length * 9, oy + 168, _phase == Phase.Won ? Gold : Red, 20);
+        Outlined(title, ox + FrameW / 2 - title.Length * 9, oy + 168, _phase == Phase.Won ? Gold : Red, 20);
         string sub = _phase == Phase.Won ? $"남은 생명 {_lives} · 타워 {_towers.Count}개" : $"웨이브 {_wave}/{_stage.Waves.Length} 에서 무너졌습니다";
-        Outlined(sub, ox + FieldW / 2 - sub.Length * 5, oy + 208, 0xFFFFFFFF, 12);
+        Outlined(sub, ox + FrameW / 2 - sub.Length * 5, oy + 208, 0xFFFFFFFF, 12);
         foreach (var (id, label, x, y, w, h) in Buttons()) host.Part1TitleScr.DrawButton(ox + x, oy + y, w, h, label, _hoverButton == id);
     }
 

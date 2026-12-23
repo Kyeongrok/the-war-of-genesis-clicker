@@ -11,6 +11,8 @@ internal sealed class TowerDefenseSave
 {
     public Dictionary<string, int> BestWave { get; set; } = [];
     public Dictionary<string, int> Clears { get; set; } = [];
+    /// <summary>짓기 칸의 자리(td-25).</summary>
+    public TdDock Dock { get; set; }
 
     private static string FilePath => UserDataFolder.File("towerdefense.json");
 

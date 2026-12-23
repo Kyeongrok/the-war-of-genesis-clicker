@@ -14,10 +14,6 @@ using static DuelDx.GameWindow;
 internal sealed class TowerDefenseSkills(GameWindow host, TowerDefenseScene scene)
 {
     private const int Cell = ObtMap.CellWidth;
-    private const int CardX = 62, CardsW = 576, CardH = 54, CardGap = 2, CardTop = 422;
-
-    /// <summary>칸 폭 — 넷까지는 142, 올리기 전에 배운 것까지 다섯이 넘으면 좁혀 다 보인다.</summary>
-    private static int WidthOf(int count) => CardsW / Math.Max(TowerDefenseSkillBook.MaxPerTower, count) - CardGap;
 
     /// <summary>멈춤이 풀린 뒤 이만큼은 다시 멈추지 않는다(초) — 여러 타워가 이어 걸어 영영 못 걷게 하지 않도록.</summary>
     private const double StunGuard = 2.5;
@@ -221,43 +217,45 @@ internal sealed class TowerDefenseSkills(GameWindow host, TowerDefenseScene scen
 
     // ── 배우는 칸(짓기 칸 자리) ──
 
-    internal static int CardAt(TowerDefenseScene.Tower t, int lx, int ly)
+    internal int CardAt(TowerDefenseScene.Tower t, int lx, int ly)
     {
-        if (ly < CardTop || ly >= CardTop + CardH) return -1;
-        int n = Of(t).Count, cardW = WidthOf(n);
+        int n = Of(t).Count;
         for (int i = 0; i < n; i++)
-            if (lx >= CardX + i * (cardW + CardGap) && lx < CardX + i * (cardW + CardGap) + cardW) return i;
+            if (TowerDefenseLayout.Inside(scene.Layout.Skill(i, n), lx, ly)) return i;
         return -1;
     }
 
     internal void DrawCards(TowerDefenseScene.Tower t, int ox, int oy, int hover)
     {
         var skills = Of(t);
-        scene.Outlined(skills.Count > 0 ? $"{t.Def.Name} 어빌리티 — 누르거나 1~{skills.Count} 키로 배우기 · 왼쪽 탭은 짓기" : $"{t.Def.Name} — 배울 어빌리티가 없습니다",
-                       ox + CardX + 2, oy + 404, 0xFF98A0B8, 11);
-        int cardW = WidthOf(skills.Count);
-        bool small = cardW < 110;
+        var title = scene.Layout.Title;
+        scene.Outlined(skills.Count == 0 ? scene.Layout.Side ? "배울 어빌리티 없음" : $"{t.Def.Name} — 배울 어빌리티가 없습니다"
+                       : scene.Layout.Side ? t.Def.Name : $"{t.Def.Name} 어빌리티 — 누르거나 1~{skills.Count} 키로 배우기 · 왼쪽 탭은 짓기",
+                       ox + title.X, oy + title.Y, 0xFF98A0B8, 11);
         for (int i = 0; i < skills.Count; i++)
         {
             var s = skills[i];
-            int level = t.Level(s), x = ox + CardX + i * (cardW + CardGap), y = oy + CardTop;
+            var (x, y, cardW, cardH) = scene.Layout.Skill(i, skills.Count);
+            (x, y) = (ox + x, oy + y);
+            bool small = cardW < 110;
+            int level = t.Level(s);
             bool max = level >= TdSkill.MaxLevel;
-            host.FillRect(x, y, cardW, CardH, hover == i ? 0xFF2C3860u : level > 0 ? 0xFF22345Au : 0xFF1E2640u);
-            host.StrokeRect(x, y, cardW, CardH, level > 0 ? 0xFF90C8FFu : 0xFF404C70u);
+            host.FillRect(x, y, cardW, cardH, hover == i ? 0xFF2C3860u : level > 0 ? 0xFF22345Au : 0xFF1E2640u);
+            host.StrokeRect(x, y, cardW, cardH, level > 0 ? 0xFF90C8FFu : 0xFF404C70u);
             scene.Outlined(s.Name, x + (small ? 4 : 7), y + 4, ColorOf(s.Element), small ? 11 : 13);
             scene.Outlined(s.Short, x + 7, y + 20, 0xFF98A0B8, 10);
             for (int p = 0; p < TdSkill.MaxLevel; p++)
             {
-                host.FillRect(x + 7 + p * 13, y + 40, 10, 6, p < level ? 0xFF90E8FFu : 0xFF101828u);
-                host.StrokeRect(x + 7 + p * 13, y + 40, 10, 6, 0xFF6078A0);
+                host.FillRect(x + 7 + p * 13, y + cardH - 14, 10, 6, p < level ? 0xFF90E8FFu : 0xFF101828u);
+                host.StrokeRect(x + 7 + p * 13, y + cardH - 14, 10, 6, 0xFF6078A0);
             }
             string cost = max ? "완료" : small ? s.CostAt(level).ToString() : $"{s.CostAt(level)} 골드";
-            scene.Outlined(cost, x + cardW - 8 - cost.Length * 8, y + 35, max ? 0xFF98A0B8u : scene.CanPay(s.CostAt(level)) ? 0xFFFFD860u : 0xFFFF7070u, 12);
+            scene.Outlined(cost, x + cardW - 8 - cost.Length * 8, y + cardH - 19, max ? 0xFF98A0B8u : scene.CanPay(s.CostAt(level)) ? 0xFFFFD860u : 0xFFFF7070u, 12);
             // 재사용 시간 — 칸 밑의 줄이 다 차면 다음 공격에 나간다
             if (level > 0 && s.Active)
             {
                 double k = Math.Clamp(1 - (t.ReadyAt.GetValueOrDefault(s) - scene.Sim) / s.Cooldown, 0, 1);
-                host.FillRect(x + 1, y + CardH - 3, (int)((cardW - 2) * k), 2, k >= 1 ? 0xFF90FF90u : 0xFF6090C0u);
+                host.FillRect(x + 1, y + cardH - 3, (int)((cardW - 2) * k), 2, k >= 1 ? 0xFF90FF90u : 0xFF6090C0u);
             }
         }
     }
