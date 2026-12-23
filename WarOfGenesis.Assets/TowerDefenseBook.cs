@@ -42,12 +42,21 @@ public sealed class TdTowerEntry
     public bool Buildable { get; set; } = true;
     /// <summary>올릴 수 있는 다음 타워들의 키(사용자 요청 td-12, 파트1 전직표처럼 여러 갈래). 올리는 값은 그 타워의 값.</summary>
     public List<string> Upgrades { get; set; } = [];
+    /// <summary>짓기 칸에 나오는 챕터 번호(1~5, <see cref="TowerDefenseRoster.Chapters"/>) — 비면 모든 챕터(td-14).</summary>
+    public List<int> Chapters { get; set; } = [];
     [JsonIgnore] public string KeyOrName => Key.Length > 0 ? Key : Name;
     /// <summary>편집기 표 칸 — 다음 타워 키를 쉼표로.</summary>
     [JsonIgnore] public string UpgradesText
     {
         get => string.Join(", ", Upgrades);
         set => Upgrades = [.. (value ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+    }
+    /// <summary>편집기 표 칸 — 챕터 번호를 쉼표로.</summary>
+    [JsonIgnore] public string ChaptersText
+    {
+        get => string.Join(", ", Chapters);
+        set => Chapters = [.. (value ?? "").Split([',', ' '], StringSplitOptions.RemoveEmptyEntries)
+                              .Select(s => int.TryParse(s, out int n) ? n : 0).Where(n => n >= 1 && n <= TowerDefenseRoster.Chapters.Length).Distinct().Order()];
     }
     /// <summary>None · Power(공격력) · Haste(공격 속도) · Range(사거리).</summary>
     public string Aura { get; set; } = "None";
@@ -152,7 +161,9 @@ public static class TowerDefenseBook
             f.Weapons.RemoveAll(w => !WeaponKeys.Contains(w.Key));
             f.Towers.RemoveAll(t => !WeaponKeys.Contains(t.Weapon));
             foreach (var t in f.Towers.Where(t => !AuraKeys.Contains(t.Aura))) t.Aura = "None";
-            return f.Towers.Count > 0 ? f : def;
+            if (f.Towers.Count == 0) return def;
+            TowerDefenseRoster.Migrate(f.Towers, def.Towers);
+            return f;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException) { return def; }
     }
@@ -209,7 +220,7 @@ public static class TowerDefenseBook
             new() { Key = "Frost", Name = "냉기", Range = 3.2, Damage = 7, Interval = 1.20, Splash = 0.8, Shot = 7, ShotColor = Hex(0xFF90E8FF), Slow = 0.45, SlowSeconds = 2.0 },
         ],
         // 병종은 파트1 병사를 그 인물의 기본 공격(칸 9 · 무기 갈래)으로 골랐고 이름도 그 병사 이름(td-2 · td-3). 궁병 자리는 한제국 활 직업 조의선인(Grand Archer, 파트1 484 — 활 4, td-5).
-        Towers =
+        Towers = TowerDefenseRoster.Extend(
         [
             T(Part1Base + 155, "나이트", "Sword", 50, up: ["로열나이트", "크루세이더"]),
             T(Part1Base + 159, "파이크", "Spear", 60, up: ["투창병", "바시아조크"]),
@@ -250,7 +261,7 @@ public static class TowerDefenseBook
             T(220, "크리스티앙(2부)", "Gun", 480, 2.0, "Power", 0.25),
             T(221, "죠안", "Magic", 480, 1.9, "Range", 0.20),
             T(223, "베라모드", "GreatSword", 520, 1.9, "Power", 0.30),
-        ],
+        ]),
     };
 
     private static TdTowerEntry T(int chr, string name, string weapon, int cost, double power = 1, string? aura = null, double auraValue = 0, string[]? up = null) =>

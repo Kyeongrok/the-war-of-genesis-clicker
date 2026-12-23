@@ -234,6 +234,13 @@
                                 <DataGridComboBoxColumn x:Name="TowerAuraColumn" Header="오라" SelectedValueBinding="{Binding Aura}" SelectedValuePath="Key" DisplayMemberPath="Value" />
                                 <DataGridTextColumn Binding="{Binding AuraValue}" Header="오라 값(0.25 = 25%)" />
                                 <DataGridCheckBoxColumn Binding="{Binding Buildable}" Header="짓기 칸" />
+                                <DataGridTextColumn Binding="{Binding ChaptersText}" Header="챕터(1~5, 비면 모두)">
+                                    <DataGridTextColumn.HeaderStyle>
+                                        <Style TargetType="DataGridColumnHeader">
+                                            <Setter Property="ToolTip" Value="1 시반 슈미터 · 2 크림슨 크루세이더 · 3 아포칼립스 · 4 영혼의 검 · 5 뫼비우스의 우주 — 쉼표로 여럿" />
+                                        </Style>
+                                    </DataGridTextColumn.HeaderStyle>
+                                </DataGridTextColumn>
                                 <DataGridTextColumn Binding="{Binding Key}" Header="키(비면 이름)" />
                                 <DataGridTextColumn Width="1.5*" Binding="{Binding UpgradesText}" Header="다음 타워(키, 쉼표로)" />
                             </DataGrid.Columns>

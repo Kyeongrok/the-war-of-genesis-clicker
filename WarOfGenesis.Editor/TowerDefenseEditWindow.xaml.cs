@@ -762,7 +762,12 @@ public partial class TowerDefenseEditWindow : Window
             if (!TowerDefenseBook.Valid(check)) problems.Add($"「{s.Name}」: 맵 · 적 · 웨이브 중 빈 것이 있어 게임이 이 스테이지를 건너뜁니다");
             else if (check.Waves.Sum(w => w.Count) != s.Waves.Sum(w => w.Count)) problems.Add($"「{s.Name}」: 없는 적 번호를 가리키는 웨이브 줄은 게임이 버립니다");
         }
-        if (_towers.Count(t => t.Buildable && !t.Hero) > 10 || _towers.Count(t => t.Buildable && t.Hero) > 10) problems.Add("한 탭에 10개가 넘으면 게임 짓기 칸에 다 안 보입니다");
+        for (int c = 1; c <= TowerDefenseRoster.Chapters.Length; c++)
+        {
+            var mine = _towers.Where(t => t.Buildable && (t.Chapters.Count == 0 || t.Chapters.Contains(c))).ToList();
+            if (mine.Count(t => !t.Hero) > 10 || mine.Count(t => t.Hero) > 10)
+                problems.Add($"「{TowerDefenseRoster.Chapters[c - 1].Name}」: 한 탭에 10개가 넘으면 게임 짓기 칸에 다 안 보입니다");
+        }
         if (stages.Select(s => s.Id).Distinct().Count() != stages.Count) problems.Add("기록 열쇠가 겹치는 스테이지가 있습니다(최고 기록을 함께 씁니다)");
         try
         {
