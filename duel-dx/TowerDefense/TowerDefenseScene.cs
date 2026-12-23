@@ -209,7 +209,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
         Reset();
         BeginLoadingSprites();
         host.StopMusic();
-        host.PlayMusicFile(_map.Bgm, loop: true);
+        host.PlayMusicFile(TowerDefenseRoster.BgmOf(_chapter, _map.Bgm), loop: true);   // 챕터마다 다른 곡(td-18)
     }
 
     private void Reset()
@@ -1456,10 +1456,13 @@ internal sealed class TowerDefenseScene(GameWindow host)
             int ty = py + 4 + i * 36;
             host.FillRect(ox + 2, ty, TabW - 4, 32, _tab == i ? 0xFF34407Au : 0xFF20283Eu);
             host.StrokeRect(ox + 2, ty, TabW - 4, 32, _tab == i ? 0xFFB0D0FFu : 0xFF404C70u);
-            Outlined(tabs[i], ox + 14, ty + 8, _tab == i ? 0xFFFFFFFFu : Dim, 13);
+            Outlined(tabs[i], ox + 14, ty + 12, _tab == i ? 0xFFFFFFFFu : Dim, 13);
+            // 단축키 — Tab 이 두 탭을 오간다(td-20)
+            host.FillRect(ox + 3, ty + 1, 22, 11, 0xD0000000);
+            Outlined("Tab", ox + 5, ty, _tab == i ? Dim : 0xFFFFFFFFu, 9);
         }
         if (SkillTower is { } st) { _skills.DrawCards(st, ox, oy, _hoverSkill); return; }
-        Outlined(_tab == 0 ? $"{TowerDefenseChapterPick.NameOf(_chapter)} 병종 — Tab 영웅" : $"{TowerDefenseChapterPick.NameOf(_chapter)} 영웅 — 하나씩만 · 둘레 타워를 세게 하는 오라", ox + TabW + 8, py + 4, Dim, 11);
+        Outlined(_tab == 0 ? $"{TowerDefenseChapterPick.NameOf(_chapter)} 병종" : $"{TowerDefenseChapterPick.NameOf(_chapter)} 영웅 — 하나씩만 · 둘레 타워를 세게 하는 오라", ox + TabW + 8, py + 4, Dim, 11);
         int n = 0;
         foreach (int card in TabCards())
         {

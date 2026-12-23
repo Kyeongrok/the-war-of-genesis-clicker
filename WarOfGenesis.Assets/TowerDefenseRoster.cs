@@ -11,10 +11,19 @@ namespace WarOfGenesis.Assets;
 public static class TowerDefenseRoster
 {
     /// <summary>챕터 번호는 1부터(<see cref="TdTowerEntry.Chapters"/> 가 적는 값) — 이 배열의 차례 + 1.</summary>
-    public static readonly (int Part, string Name)[] Chapters =
+    /// <remarks>
+    /// Bgm 은 그 챕터 원본 전투의 머리 곡에서 골랐다(td-18) — 파트1 셋과 영혼의 검은 분기에서 가장 많이 걸리는 곡(6 · 8 · 10 · 23),
+    /// 뫼비우스의 우주도 23 이 가장 많지만 영혼의 검과 겹쳐 그다음인 25. 파트1 곡 n 은 20000 + n.
+    /// </remarks>
+    public static readonly (int Part, string Name, int Bgm)[] Chapters =
     [
-        (1, "시반 슈미터"), (1, "크림슨 크루세이더"), (1, "아포칼립스"), (2, "영혼의 검"), (2, "뫼비우스의 우주"),
+        (1, "시반 슈미터", Part1Game.BgmBase + 6), (1, "크림슨 크루세이더", Part1Game.BgmBase + 8), (1, "아포칼립스", Part1Game.BgmBase + 10),
+        (2, "영혼의 검", 23), (2, "뫼비우스의 우주", 25),
     ];
+
+    /// <summary>판에서 틀 곡 — 스테이지 곡이 바탕 값(<see cref="BattleDemoScene.Bgm"/>)이면 챕터 곡, 편집기에서 다른 곡을 적었으면 그 곡(td-18).</summary>
+    public static int BgmOf(int chapter, int stageBgm) =>
+        stageBgm != BattleDemoScene.Bgm || chapter < 1 || chapter > Chapters.Length ? stageBgm : Chapters[chapter - 1].Bgm;
 
     private const int P1 = TowerDefenseBook.Part1Base;
 
@@ -102,15 +111,23 @@ public static class TowerDefenseRoster
         H(3, P1 + 90, "마리아", "Gun", 430, 1.8, "Range", 0.15),
         H(3, P1 + 99, "시즈", "GreatSword", 480, 1.9, "Power", 0.25),
 
-        // 영혼의 검 · 뫼비우스의 우주 — 파트2 병사(둘 다 나오는 것은 같이)
-        T(4, 360, "아델룬1", "Sword", 50, "아델룬장교").Also(5),
-        T(4, 361, "아델룬2", "GreatSword", 90, "강화아델룬").Also(5),
+        // 영혼의 검 — 용병만(td-19). 이 줄기에서 행동 713 으로 얻는 군단(For.dat 29 로드 · 31 스트라이커즈 · 48 연구원 · 68 영 페이온 · 69 카를로스친위대 ·
+        // 70 레드해커즈)의 부하에, 사용자가 고른 코어헌터(군단 6) · 아지다하카(군단 10 우주다하카)
+        T(4, 11, "코어헌터", "Spear", 60, "스턴"),
+        T(4, 197, "아지다하카", "GreatSword", 90, 1.1),
         T(4, 437, "구룡방원", "DualBlade", 70, "루나스권법가").Also(5),
-        T(4, 268, "일반병사", "Gun", 80, "글로리가드", "페이온").Also(5),
-        T(4, 318, "블랙스피어스", "Beam", 100),
-        T(4, 283, "팡테온가드", "Magic", 110, "마스터").Also(5),
-        T(4, 252, "광신도", "Frost", 90, "엘더마스터"),
-        T(4, 316, "해적", "Gun", 60, 0.75, "은빛갈기"),
+        T(4, 312, "스트라이커즈", "Gun", 60, 0.75, "은빛갈기"),
+        T(4, 288, "로드대원", "Gun", 80, "로드"),
+        T(4, 394, "영 페이온", "Beam", 100, "페이온"),
+        T(4, 258, "해커", "Magic", 110),
+        T(4, 256, "과학자", "Frost", 90),
+        U(198, "스턴", "Spear", 140, 1.8),
+
+        // 뫼비우스의 우주 — 파트2 병사
+        T(5, 360, "아델룬1", "Sword", 50, "아델룬장교"),
+        T(5, 361, "아델룬2", "GreatSword", 90, "강화아델룬"),
+        T(5, 268, "일반병사", "Gun", 80, "글로리가드", "페이온"),
+        T(5, 283, "팡테온가드", "Magic", 110, "마스터"),
         T(5, 424, "하이델룬", "Spear", 80, 1.2),
         T(5, 12, "길드원", "Gun", 60, 0.75, "로드"),
         T(5, 488, "연구원", "Beam", 100),

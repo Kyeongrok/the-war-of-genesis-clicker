@@ -93,7 +93,7 @@
                             <TextBlock Margin="0,0,4,0" VerticalAlignment="Center" Text="웨이브당 HP +" />
                             <TextBox x:Name="HpBox" Width="45" Margin="0,0,10,0" ToolTip="웨이브 n 의 적 HP = 1 + n × 이 값 배" />
                             <TextBlock Margin="0,0,4,0" VerticalAlignment="Center" Text="BGM" />
-                            <TextBox x:Name="BgmBox" Width="45" Margin="0,0,10,0" />
+                            <TextBox x:Name="BgmBox" Width="45" Margin="0,0,10,0" ToolTip="42(바탕 값)면 고른 챕터의 곡, 다른 번호면 모든 챕터에서 그 곡 — 파트1 곡은 20000 + 번호" />
                             <TextBlock Margin="0,0,4,0" VerticalAlignment="Center" Text="기록 열쇠" />
                             <TextBox x:Name="IdBox" Width="100" ToolTip="최고 기록을 적는 열쇠 — 바꾸면 기록이 새로 시작한다" />
                         </WrapPanel>
