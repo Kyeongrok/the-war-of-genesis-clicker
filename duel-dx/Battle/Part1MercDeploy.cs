@@ -416,12 +416,45 @@ internal sealed class Part1MercDeploy(GameWindow host)
 
     private static string Short(string name) => name.Length <= 4 ? name : name[..4];
 
-    /// <summary>배치 단계에서 고른 칸이 판 어디인지 — 초록 칸 위에 파란 칸으로 미리 보여 준다.</summary>
-    internal IEnumerable<(int Col, int Row)> PreviewCells()
+    /// <summary>미리 세운 용병과 되돌릴 자리(<see cref="ShowPreview"/>).</summary>
+    private readonly List<(UnitState Merc, int Col, int Row, Facing Facing)> _shown = [];
+
+    /// <summary>
+    /// 칸에 넣은 용병을 판에 잠깐 세운다(사용자 요청 fa-90) — 유닛을 그리는 동안만이고 <see cref="HidePreview"/> 가 되돌린다. 배치 규칙 · 명단은 용병을 여전히 판 밖으로 본다.
+    /// 배치종료(<see cref="Apply"/>)와 같은 차례 · 같은 자리 찾기(<see cref="Spot"/>)라 막힌 칸이면 실제로 설 옆 칸에 보인다.
+    /// </summary>
+    internal IReadOnlyList<(UnitState Merc, int Col, int Row, Facing Facing)> ShowPreview()
     {
-        foreach (var u in host._units.Where(u => u.Alive && u.OnField && u.LeaderIndex < 0 && CannotLead(u) == null))
-            if (_slots.TryGetValue(u.ChrCode, out var s))
-                for (int i = 0; i < SlotCount; i++)
-                    if (i != Center && s[i] > 0 && Offset(i, u.Facing) is var (dx, dy)) yield return (u.Col + dx, u.Row + dy);
+        HidePreview();
+        var free = host.Btl._part1Mercs.Where(m => !m.OnField).ToList();
+        if (free.Count == 0) return _shown;
+        foreach (var leader in host._units.Where(u => u.Alive && u.OnField && u.LeaderIndex < 0 && CannotLead(u) == null).ToList())
+        {
+            if (!_slots.TryGetValue(leader.ChrCode, out var s)) continue;
+            for (int i = 0; i < SlotCount; i++)
+            {
+                if (i == Center || s[i] == 0 || free.FirstOrDefault(m => m.ChrCode == s[i]) is not { } merc) continue;
+                free.Remove(merc);
+                var (dx, dy) = Offset(i, leader.Facing);
+                var (col, row) = Spot(leader.Col + dx, leader.Row + dy, leader, merc);
+                _shown.Add((merc, merc.Col, merc.Row, merc.Facing));
+                merc.WarpTo(col, row);
+                merc.Facing = leader.Facing;
+                merc.OnField = true;
+            }
+        }
+        return _shown;
+    }
+
+    /// <summary>미리 세운 용병을 판 밖으로 되돌린다.</summary>
+    internal void HidePreview()
+    {
+        foreach (var (merc, col, row, facing) in _shown)
+        {
+            merc.WarpTo(col, row);
+            merc.Facing = facing;
+            merc.OnField = false;
+        }
+        _shown.Clear();
     }
 }

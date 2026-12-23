@@ -440,10 +440,10 @@ internal sealed unsafe partial class BattleScene
                 for (int c = Math.Max(0, x1); c <= Math.Min(host.Cols - 1, x2); c++) PaintCell(c, r, DeployLayer);
         if (!_deployOpen) return;
         foreach (var (col, row, _) in _deploySpots) PaintCell(col, row, DeployLayer);
-        // 파트1 「용병 배치」로 채운 칸 — 용병이 설 자리를 파랗게 미리 보인다.
+        // 파트1 「용병 배치」로 채운 칸 — 용병이 설 자리를 파랗게 칠하고 용병도 세워 보인다(fa-90). 막대까지 그린 뒤 Compose 가 되돌린다.
         if (host._scene.IsPart1)
-            foreach (var (col, row) in host.MercDeploy.PreviewCells())
-                if ((uint)col < host.Cols && (uint)row < host.Rows) PaintCell(col, row, MercPreviewLayer);
+            foreach (var (merc, _, _, _) in host.MercDeploy.ShowPreview())
+                if ((uint)merc.Col < host.Cols && (uint)merc.Row < host.Rows) PaintCell(merc.Col, merc.Row, MercPreviewLayer);
     }
 
     internal const uint MercPreviewLayer = 0x3C78E6;
@@ -493,26 +493,20 @@ internal sealed unsafe partial class BattleScene
                 else if (u.OnField) host.FillCircle(x + 14, ry + 9, 3, PlacedColor);
                 else host.StrokeCircle(x + 14, ry + 9, 3, UnplacedColor, 1);
             }
-            host.UiText(name, x + 24, ry + 2, colour);
-            if (DeployHasLegion(u) && !_deployNoLegion.Contains(u))
-            {
-                var (_, nw, _) = host.UiGetText(name, colour);
-                host.UiText("군단", x + 28 + nw, ry + 3, 0xFF80D0FF, 11);
-            }
-            else if (host._scene.IsPart1 && host.MercDeploy.CountOf(u) is > 0 and var mercs)
-            {
-                var (_, nw, _) = host.UiGetText(name, colour);
-                host.UiText($"용병 {mercs}", x + 28 + nw, ry + 3, 0xFF80D0FF, 11);   // 파트1 — 그 인물이 거느린 용병 수
-            }
-            else if (mountChr > 0 && u.Data is { } mc)
-            {
-                var (_, nw, _) = host.UiGetText(name, colour);
-                host.UiText(db.T(mc.NameId), x + 28 + nw, ry + 3, 0xFFFFC070, 11);   // 파트1 — 탄 탈것
-            }
+            // 이름 뒤에 붙는 것 — 군단 · 파트1 용병 수 · 파트1 탄 탈것.
+            string extra = DeployHasLegion(u) && !_deployNoLegion.Contains(u) ? "군단"
+                         : host._scene.IsPart1 && host.MercDeploy.CountOf(u) is > 0 and var mercs ? $"용병 {mercs}"
+                         : mountChr > 0 && u.Data is { } mc ? db.T(mc.NameId) : "";
             string tag = fixedHere ? "고정" : u.OnField ? "배치됨" : "미배치";
             uint tagColor = fixedHere ? 0xFFFFE070 : u.OnField ? PlacedColor : UnplacedColor;
             var (_, tw, _) = host.UiGetText(tag, tagColor);
             host.UiText(tag, x + DeployW - 12 - tw, ry + 2, tagColor);
+            // 이름이 길면(프랑소와즈 사강) 글자를 줄여 뒤에 붙는 것이 「배치됨」과 겹치지 않게(fa-90).
+            float nameSize = 13;
+            int room = DeployW - 12 - tw - 24 - 6 - (extra.Length > 0 ? host.UiGetText(extra, White, 11).W + 4 : 0);
+            while (nameSize > 9 && host.UiGetText(name, colour, nameSize).W > room) nameSize -= 0.5f;
+            host.UiText(name, x + 24, ry + 2 + (int)((13 - nameSize) / 2), colour, nameSize);
+            if (extra.Length > 0) host.UiText(extra, x + 28 + host.UiGetText(name, colour, nameSize).W, ry + 3, mountChr > 0 ? 0xFFFFC070 : 0xFF80D0FF, 11);
         }
 
         int by = y + DeployTop + roster.Count * DeployRowH + 8;

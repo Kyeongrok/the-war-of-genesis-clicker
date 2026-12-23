@@ -1630,6 +1630,7 @@ internal sealed unsafe partial class GameWindow : IDisposable
         Mov.DrawRipples();
         PerfMark("이펙트");
         if (_showGauges) Btl.DrawGauges();
+        if (_scene.IsPart1) MercDeploy.HidePreview();   // 배치 창이 미리 세워 보인 용병(DrawDeployCells)
         Btl.DrawPopups();
         Btl.DrawNumbers();
         TimedHitFx.Draw();
