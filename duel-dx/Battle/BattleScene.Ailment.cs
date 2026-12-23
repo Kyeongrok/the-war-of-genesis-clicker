@@ -394,7 +394,7 @@ internal sealed unsafe partial class BattleScene
     {
         var sources = victim.StatusSource.OfType<UnitState>().Distinct()
                             .Where(s => s.Alive && s.IsAlly != victim.IsAlly).ToList();
-        foreach (var s in sources) GainKillExp(s, victim, sources.Count);
+        foreach (var s in sources) host.Actions.Aside(s, "상태이상", victim, 0, killed: true, () => GainKillExp(s, victim, sources.Count));
         if (sources.Count > 0) QueueLevelUps();
     }
 
@@ -534,13 +534,14 @@ internal sealed unsafe partial class BattleScene
         if (target.Data is { } td && Work(td.BasicWorkId) is { } basic && !InWorkRange(basic, target.Col, target.Row, attacker.Col, attacker.Row, target)) return;
         int back = amount * percent / 100;
         if (back <= 0) return;
+        int dealt = Math.Min(back, attacker.Hp);
         attacker.Hp = Math.Max(_demo != null ? 1 : 0, attacker.Hp - back);
         ShowNumber(attacker, $"{host._db?.T(159)} {back}", DamageColor);
-        if (attacker.Hp > 0) return;
+        if (attacker.Hp > 0) { host.Actions.Aside(target, "피해 반사", attacker, dealt, killed: false); return; }
         // 반사로 쓰러뜨리면 반사한 쪽(부하면 대장)이 처치 보상을 받는다(메시지 1016).
         var winner = target.LeaderIndex >= 0 && target.LeaderIndex < host._units.Length ? host._units[target.LeaderIndex] : target;
         AddSoul(winner, 10);
-        GainKillExp(winner, attacker);
+        host.Actions.Aside(target, "피해 반사", attacker, dealt, killed: true, () => GainKillExp(winner, attacker));
         if (!SurvivesFatal(attacker)) KillUnit(attacker);
     }
 

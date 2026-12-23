@@ -50,6 +50,7 @@ internal sealed unsafe partial class BattleScene
         // 장비 보정 42(경험치 %)는 자른 뒤에 얹는다 — 원본은 이 번호를 안 읽어 반지가 헛것이었다(ItemBook.ExpStat, 사용자 요청 ed-2 · menu-86).
         int exp = Math.Max(1, host._db.WithEquipExp(k, host._db.ExpForKill(k, v.Level, killer.Status(11))) / share);
         killer.Data = k with { Exp = k.Exp + exp, CumExp = k.CumExp + exp };
+        host.Actions.Exp(killer, exp);
         Popup(killer, $"EXP +{exp}", 0xFF90D0FF, 15);
     }
 
@@ -110,6 +111,7 @@ internal sealed unsafe partial class BattleScene
         var growth = host.Part1.GrowthOf(receiver.ChrCode, before);
         growth.Experience += exp;
         host.Part1.Eld += eld;
+        host.Actions.Exp(receiver, exp, shownOn);
         // 번 eld 도 함께 띄운다(리메이크 덧붙임 — 처치해도 돈이 안 들어온다는 카페 제보 fg-43: 들어오고 있었지만 보이는 곳이 상단 소지금뿐이었다).
         Popup(shownOn, eld > 0 ? $"EXP +{exp}  {eld} eld" : $"EXP +{exp}", 0xFF90D0FF, 15);
         if (Trace)

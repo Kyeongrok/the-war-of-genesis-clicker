@@ -285,7 +285,7 @@ internal sealed unsafe class TuningScreen(GameWindow host)
         ("동맹을 AI 가 움직임", "끄면 동맹(편 3)도 내가 움직인다", MenuAllyAi, host._allyAi),
         ("전투 시작 시 소울 가득", "다음 전투부터 내 편 소울을 가득 채워 시작한다", MenuFullSoul, host._fullSoulAtStart),
         ("안 움직이는 먼 적은 안 비춤", "화면 밖 적은 걷거나 기술을 쓸 때만 카메라가 간다", MenuQuietFoeCamera, host._quietFoeCamera),
-        ("파트1 차례 목소리", "파트1 인물 차례에 성우 한 마디(원본에 없음)", MenuPart1TurnVoice, host._part1TurnVoice),
+        ("없던 차례 목소리", "원본에 없는 인물 차례에 성우 한 마디(파트1 · 파트2)", MenuPart1TurnVoice, host._part1TurnVoice),
         ("파트1 차례 테두리", "차례인 유닛에 주황·노랑 반짝이는 테두리", MenuPart1TurnOutline, host._part1TurnOutline),
         // 파트1 원본 턴 메뉴 — 파트2 링으로 나오니 파트2 규칙을 기대한 제보가 잦았다(사용자 요청). 기본 켬, 끄면 예전 링.
         ("파트1 원본 턴 메뉴", "파트1 차례 메뉴를 원본처럼 글 단추 넷으로(끄면 파트2 링)", MenuPart1TurnButtons, host._part1TurnButtons),

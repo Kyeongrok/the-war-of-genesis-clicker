@@ -412,6 +412,9 @@ internal sealed class Part1Rules(Func<int, Part1Chr?> load)
     /// </summary>
     internal (int Power, int Defense, bool Magic, int? Resist, bool Blocked)? LastHit;
 
+    /// <summary>기대 피해를 셈하느라 여러 번 굴리는 동안 — 시험 기록에 안 남긴다.</summary>
+    internal bool Quiet;
+
     /// <summary>
     /// 파트1 자세(유닛 바이트 +0x257 방어 · +0x258 회피 · +0x259 반격 · +0x25a 역습 · +0x25b 완전방어) — 유닛 → 어빌리티 76~80.
     /// 안 움직이고 아무것도 안 한 채 휴식(명령 0x3f3 → <c>0x1003e580</c>)하면 가진 것 가운데 첫째(76 → 80 차례) 하나가 켜지고,
@@ -552,14 +555,14 @@ internal sealed class Part1Rules(Func<int, Part1Chr?> load)
         if (result != Blocked) damage = Part1Combat.Critical(damage, critRate, rng.Next(32768), out crit);
         // 피해 %(편집기 「파트1 기술 편집」 — 원본에 없는 칸, assets/data/part1-attacks). 화이어볼1~5 · 필살 20 은 80%(명중 90%, 사용자 결정 fg-67).
         if (attack is { DamagePercent: not 100 } edited) damage = damage * edited.DamagePercent / 100;
-        if (BattleScene.Trace)
+        if (BattleScene.Trace && !Quiet)
             File.AppendAllText(Path.Combine(Path.GetTempPath(), "dueldx_trace.log"),
                 $"part1 hit {a.ChrCode} → {t.ChrCode}{(attack != null ? $" {attack.Name}(식 {selector})" : "")}: 세기 {power} ÷ 방어 {defense} = {damage}{(crit ? " 치명" : "")}{(blocked ? " 막음" : "")}{(stance != 0 ? $" 자세 {stance}" : "")} · 명중 {accuracy} → 결과 {result}" + Environment.NewLine);
         return (Math.Max(0, damage), result, crit);
 
         (int, int, bool) Missed(string why, int result = 3)
         {
-            if (BattleScene.Trace)
+            if (BattleScene.Trace && !Quiet)
                 File.AppendAllText(Path.Combine(Path.GetTempPath(), "dueldx_trace.log"),
                     $"part1 miss {a.ChrCode} → {t.ChrCode}{(attack != null ? $" {attack.Name}" : "")}: {why} (명중 {accuracy}, 결과 {result})" + Environment.NewLine);
             return (0, result, false);

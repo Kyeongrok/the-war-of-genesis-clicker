@@ -706,6 +706,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
         _turn = index;
         host._selected = index;
         _turnNo++;
+        host.Actions.TurnStarted(host._units[index]);
         if (Trace)
             System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dueldx_trace.log"),
                 $"turn tick {_tick} unit {index} chr {host._units[index].ChrCode} side {host._units[index].Side} TP {host._units[index].Tp}/{host._units[index].MaxTp}" + Environment.NewLine);
@@ -813,12 +814,21 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
             // 부르는 순간에 카메라가 아직 그 인물에게 안 가 있으면 화면 밖 소리로 쳐져 −15 dB 까지 더 줄었다.
             host.Play(call[(_tick & 3) % call.Length], 1000 + Array.IndexOf(host._units, u));
         }
+        else PlayMissingCall(u);
+    }
+
+    /// <summary>원본에 부르는 목소리가 없는 파트2 인물 — 제 대사 음성 한 마디(<see cref="Part2TurnCall"/>, menu-143). 내가 움직이는 인물만, 모드에서 켰을 때.</summary>
+    private void PlayMissingCall(UnitState u)
+    {
+        if (host._part1TurnVoice && IsMine(u) && Part2TurnCall.For(u) is { } voices)
+            host.PlayVoiceClip(voices[(int)((uint)_tick % voices.Length)], 1000 + Array.IndexOf(host._units, u));
     }
 
     /// <summary>패드 LB · RB 로 인물을 골랐을 때 부르는 목소리 — <see cref="PlayTurnCall"/> 과 같은 소리지만 TP · 자리 조건 없이 늘 낸다(fa-39).</summary>
     internal void PlaySelectCall(UnitState u)
     {
-        if (u.Data == null || host._voices.GetValueOrDefault(u.Data.VoiceSet).Call is not { Length: > 0 } call) return;
+        if (u.Data == null) return;
+        if (host._voices.GetValueOrDefault(u.Data.VoiceSet).Call is not { Length: > 0 } call) { PlayMissingCall(u); return; }
         host.Play(call[(_tick & 3) % call.Length], 1000 + Array.IndexOf(host._units, u));
     }
 
@@ -1081,6 +1091,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
         }
         int exp = db.WithEquipExp(c, BuffExpPerAlly * n + bonus);
         a.Data = c with { Exp = c.Exp + exp, CumExp = c.CumExp + exp };
+        host.Actions.Exp(a, exp);
         Popup(a, $"EXP +{exp}", 0xFF90D0FF, 15);
         if (Trace)
             System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dueldx_trace.log"),
@@ -1406,6 +1417,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
         var a = host._units[userIndex];
         if (!eventFinisher && userIndex == _turn) _part1ActedBy = a;   // 파트1 휴식이 「이미 했다」를 본다
         host.Stats.BeginCast(a, w);
+        host.Actions.Begin(a, w);
         // 이동 + 기술이면 진형을 다시 세우지 않는다 — 원본은 계산만 하고 결과를 안 읽는다(0x1005fa90·0x1005fd00, 분석-군단).
         // 진형은 「이동만」·「이동+휴식」(0x1005f670·0x1005f870)에서만 다시 선다. 전에는 기술 앞에서 늘 다시 세웠다.
         _skillLeader = userIndex;
@@ -2423,9 +2435,46 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
     /// <summary>덧기술을 쏘는 중 — 파트1 기술이 앞머리 없이 바로 돈다(<see cref="Part1Skill.Routine"/>).</summary>
     internal bool _part1ProcRunning;
 
+    /// <summary>
+    /// 이 한 대의 기대 피해 — <see cref="ApplyWork"/> 와 같은 식(명중 · 크리티컬 · 편차 · 막기 · 타이밍 · 상태이상 · 난이도)을 따로 둔 난수로 여러 번 굴린 평균이다.
+    /// 실제 피해처럼 남은 HP 에서 자른다. 게임의 난수(<c>_rng</c>)는 안 건드려 전투 결과가 달라지지 않는다. 전투 통계의 「기대 DPT」가 쓴다(사용자 요청 menu-142).
+    /// </summary>
+    private double ExpectedHit(UnitState a, WorkData w, UnitState t, bool timed)
+    {
+        if (host._db is not { } db || CombatData(a) is not { } ca || CombatData(t) is not { } ct) return 0;
+        const int Rolls = 300;
+        int soul = host.TuningScr.AttackSoul(w, a.Soul), percent29 = a.Status(29), critPercent = Math.Max(1, db.N(23));
+        var last = host._scene.IsPart1 ? Part1.LastHit : null;
+        long sum = 0;
+        int landed = 0;
+        if (host._scene.IsPart1) Part1.Quiet = true;
+        try
+        {
+            for (int i = 0; i < Rolls; i++)
+            {
+                var (amount, result, crit) = (host._scene.IsPart1 ? Part1.Resolve(_expectRng, a, t, w, AimBonus(a)) : null)
+                    ?? db.Resolve(_expectRng, ca, a.Tp, soul, ct, t.Tp, t.Hp, t.MaxHp, w, t.Stance, percent29, AimBonus(a));
+                if (result is not (2 or Part1Rules.Blocked or Part1Rules.CounterHit)) continue;
+                if (timed && result == 2 && _timedPercent != 100)
+                    amount = _timedPercent == 0 ? crit ? amount : amount * critPercent / 100 : (crit ? amount * 100 / critPercent : amount) * _timedPercent / 100;
+                landed++;
+                sum += Math.Clamp(ScaleDamage(a, t, AilmentDamage(a, t, amount)), 0, t.Hp);
+            }
+        }
+        finally
+        {
+            if (host._scene.IsPart1) (Part1.Quiet, Part1.LastHit) = (false, last);
+        }
+        // 타이밍을 맞춘 공격은 맞을 때까지 굴리므로 맞은 것만의 평균이다.
+        return (double)sum / (timed ? Math.Max(1, landed) : Rolls);
+    }
+
+    private readonly Random _expectRng = new(12345);
+
     internal void ApplyWork(UnitState a, WorkData w, UnitState t, List<UnitState> dying)
     {
         if (host._db == null || a.Data == null || t.Data == null || t.Hp <= 0) return;
+        host.Actions.Target(a, w, t);
         // 판정에는 상태이상까지 얹은 능력치를 쓴다(1 DEX −1 · 40 DEP −1 · 30~32 보정).
         // 군단 부하의 DEX 는 대장 것이다(0x1007ae50, 감사3 L2) — CombatData 가 바꿔 준다.
         // 파트1 판은 피해만 파트1 식(세기 ÷ 방어)으로 굴린다 — Part1Rules(사용자 결정 「중간안」).
@@ -2473,6 +2522,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
             int before = t.Hp;
             t.Hp = Math.Min(t.MaxHp, t.Hp + amount);
             host.Stats.Heal(a, w, t.Hp - before);
+            host.Actions.Heal(a, w, t.Hp - before);
             if (Trace && host._scene.IsPart1)
                 System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dueldx_trace.log"),
                     $"part1 heal {a.ChrCode} → unit {Array.IndexOf(host._units, t)} chr {t.ChrCode} work {w.Id}: +{amount} HP {before} → {t.Hp}/{t.MaxHp}" + Environment.NewLine);
@@ -2511,6 +2561,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
         {
             if (t.Hp < w.Power && _demo == null)
             {
+                if (t.IsAlly != a.IsAlly) { host.Actions.Hit(a, w, t.Hp); host.Actions.Expect(a, w, t.Hp); host.Actions.Kill(a, w); }
                 t.Hp = 0;
                 if (!SurvivesFatal(t)) dying.Add(t);
             }
@@ -2541,6 +2592,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
         if (!host._scene.IsPart1) FlashShields(t);   // 파트2 — 맞음 · 빗나감 모두 상태 7 · 10 · 8 · 41 의 막(0x10079f35~, 버그 리포트 #141)
         // 상태이상 보정(7·13·14)은 <b>판정 함수 안에서</b> 끝나고, 「Miss」는 그 뒤에 남은 양으로 가른다(0x10078e60).
         amount = ScaleDamage(a, t, AilmentDamage(a, t, amount));
+        if (a.IsAlly && _demo == null) host.Actions.Expect(a, w, ExpectedHit(a, w, t, timed));
         if (timed && amount <= 0) amount = 1;   // 타이밍 크리티컬은 「Miss」로 떨어지지 않는다
         bool part1Guard = host._scene.IsPart1 && result is Part1Rules.Blocked or Part1Rules.Dodged or Part1Rules.CounterDodge;
         bool part1Dodge = part1Guard && result is Part1Rules.Dodged or Part1Rules.CounterDodge;
@@ -2548,6 +2600,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
         if (host._scene.IsPart1 && result is Part1Rules.CounterHit or Part1Rules.CounterDodge) QueuePart1Counter(t, a, w);
         if (result == 3 || amount <= 0 || part1Dodge)
         {
+            host.Actions.Miss(a, w);
             if (Trace)
                 System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dueldx_trace.log"),
                     $"{host._lastTime:F2} {(IsFoeSide(a) && !IsFoeSide(t) ? "foe" : "ally")} miss {a.ChrCode} → {t.ChrCode}: {(result == 3 ? "빗나감" : $"피해 {amount}")} work {w.Id} (TP {a.Tp} vs {t.Tp}, HP {t.Hp}/{t.MaxHp})" + Environment.NewLine);
@@ -2565,6 +2618,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
                 $"{host._lastTime:F2} {(IsFoeSide(a) && !IsFoeSide(t) ? "foe" : "ally")} hit {a.ChrCode} → {t.ChrCode}: {amount} work {w.Id} (HP {t.Hp}/{t.MaxHp}, 난이도 {_difficulty})" + Environment.NewLine);
         t.LastHitBy = a;                        // 맞았을 때만 적는다(빗나가면 그대로) — 원본 0x10079990
         host.Stats.Hit(a, w, Math.Min(amount, t.Hp));   // 통계에는 실제로 깎인 만큼만
+        host.Actions.Hit(a, w, Math.Min(amount, t.Hp));
         t.Hp = Math.Max(_demo != null ? 1 : 0, t.Hp - amount);   // 시연 중에는 아무도 안 쓰러진다(SkillDemo.cs)
         RushTp(t);
         ShowNumber(t, $"{host._db.T(159)} {amount}", DamageColor);
@@ -2625,6 +2679,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
         Counterattack(a, t, amount);
         if (t.Hp > 0) return;
         host.Stats.Kill(a, w);
+        host.Actions.Kill(a, w);
         // 쓰러뜨린 타에는 불꽃(Obs 73)이 한 장 더 뜬다 — 모션 0(0x10079b84) + 무작위 한 장(0x10079c0a), ba-21 T6.
         if (w.IsDamage) { var (kx, ky) = host.Btl.UnitFoot(t); _effects.Add((HitEffectObs, 0, host._lastTime, kx, ky - HitEffectLift)); }
         // 처치(메시지 1016)는 HP 가 0 이 된 순간 공격자에게 간다 — 47(전투불능 방지)로 살아나도 보상은 받는다(0x10079ab8).

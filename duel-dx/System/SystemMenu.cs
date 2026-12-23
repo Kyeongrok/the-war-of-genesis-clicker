@@ -760,6 +760,7 @@ internal sealed unsafe partial class SystemMenu(GameWindow host)
         host._selected = -1;
         host.Btl._outcome = "";
         host.Stats.Reset();
+        host.Actions.Reset();
         host.Btl._eventCheckDue = 0xF;
         host.Btl._objectsDue = false;
         host.Btl._outcomeAfterLevelUp = false;

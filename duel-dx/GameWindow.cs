@@ -1133,6 +1133,8 @@ internal sealed unsafe partial class GameWindow : IDisposable
         // 단축키 목록(J) — 단축키 설정 창을 연다(사용자 요청). 미니맵(M) — 전투 판에서 접기 · 펴기(접기 단추와 같다, 사용자 요청).
         if (_keys.ActionFor(key) == KeyAction.KeyHelp) { OnMenuCommand(MenuKeys); return; }
         if (_keys.ActionFor(key) == KeyAction.MiniMap && _battleLoaded && !Mos._mosesOpen && !FieldOpen && !Part1TitleScr._open) { MiniMap.ToggleFold(); return; }
+        // 행동 기록(L) — 전투 통계 창을 「행동 기록」 탭으로 연다(사용자 요청 menu-140). 전투 판에서만.
+        if (_keys.ActionFor(key) == KeyAction.ActionLog && _battleLoaded && !Mos._mosesOpen && !FieldOpen && !Part1TitleScr._open && !TitleScr._titleOpen && !EpisodesScr._episodesOpen) { StatsScr.OpenLog(); return; }
         if (_keys.ActionFor(key) == KeyAction.PartyTable && PartyTable.Toggle()) return;   // 파트1 전투 · 챕터 지도만
         if (_keys.ActionFor(key) == KeyAction.JobTree && JobTree.Toggle()) return;   // 파트1 전투 · 챕터 지도만 — 파트2 는 그냥 지나간다
         // 타이틀 화면 — Esc 는 슬롯 창, Enter 는 초점 단추 NEW GAME(Title.cs).

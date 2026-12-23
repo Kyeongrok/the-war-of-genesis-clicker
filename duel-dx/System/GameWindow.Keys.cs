@@ -5,7 +5,7 @@ using DuelDx.Native;
 namespace DuelDx;
 
 /// <summary>단축키로 바꿀 수 있는 동작.</summary>
-internal enum KeyAction { MoveUp, MoveDown, MoveLeft, MoveRight, Ring, Attack, Ability, Rest, Status, Item, System, NextUnit, Grid, Gauges, March, JobTree, PartyTable, MiniMap, KeyHelp }
+internal enum KeyAction { MoveUp, MoveDown, MoveLeft, MoveRight, Ring, Attack, Ability, Rest, Status, Item, System, NextUnit, Grid, Gauges, March, JobTree, PartyTable, MiniMap, KeyHelp, ActionLog }
 
 /// <summary>
 /// 동작 ↔ 가상 키 표. <c>%APPDATA%\DuelDx\keys.json</c> 에 저장한다. 방향키(걷기)와 Esc(취소)는 늘 고정.
@@ -34,6 +34,7 @@ internal sealed class KeyBindings
         (KeyAction.PartyTable, "동료 정보(파트1)", 'P'),
         (KeyAction.MiniMap, "미니맵 접기·펴기", 'M'),
         (KeyAction.KeyHelp, "단축키 목록", 'J'),
+        (KeyAction.ActionLog, "행동 기록(전투 통계)", 'L'),
     ];
 
     internal readonly Dictionary<KeyAction, int> _keys = [];
@@ -642,7 +643,7 @@ internal sealed unsafe partial class GameWindow
             case MenuPart1TurnVoice:
                 _part1TurnVoice = !_part1TurnVoice;
                 Win32.CheckMenuItem(_menuBar, MenuPart1TurnVoice, Win32.MF_BYCOMMAND | (_part1TurnVoice ? Win32.MF_CHECKED : Win32.MF_UNCHECKED));
-                Toast(_part1TurnVoice ? "파트1 인물 차례에 목소리를 냅니다" : "파트1 인물 차례 목소리를 끕니다(원본대로)");
+                Toast(_part1TurnVoice ? "원본에 차례 목소리가 없던 인물도 목소리를 냅니다" : "원본에 없던 차례 목소리를 끕니다");
                 SaveSettings();
                 break;
             case MenuQuietFoeCamera:

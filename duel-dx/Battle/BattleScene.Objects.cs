@@ -236,6 +236,7 @@ internal sealed unsafe partial class BattleScene
         if (host._db == null || killer.Data is not { } k || !EarnsKillExp(killer)) return;
         int exp = Math.Max(1, host._db.WithEquipExp(k, host._db.ExpForKill(k, ObjLevel(obj), killer.Status(11))));
         killer.Data = k with { Exp = k.Exp + exp, CumExp = k.CumExp + exp };
+        host.Actions.Exp(killer, exp);
         Popup(killer, $"EXP +{exp}", 0xFF90D0FF, 15);
         QueueLevelUps();
     }
@@ -253,7 +254,9 @@ internal sealed unsafe partial class BattleScene
         EnsureObjectGrowth();                            // HP 가 레벨 성장을 먹은 뒤에 깎는다(0x100e73f0)
         if (Trace) File.AppendAllText(Path.Combine(Path.GetTempPath(), "dueldx_trace.log"), $"obj damage: no {obj.Record.No} at ({obj.Col},{obj.Row}) by {user.ChrCode} atk {damage} hp {obj.Hp}" + Environment.NewLine);
         // 물체 쪽 1001 처리(0x100e77e0 → 0x100e72f0)는 명중·RDP·치명 없이 공격자 ATK ±10% 만 뺀다(ba-14 O1).
+        int sure = damage;   // ±10% 를 뺀 기대 피해
         damage = damage * (90 + host._rng.Next(21)) / 100;
+        host.Actions.HitObject(user, obj, host._db.T((ushort)obj.Data.NameId), Math.Min(damage, obj.Hp), Math.Min(sure, obj.Hp), broke: damage >= obj.Hp);
         obj.Hp -= damage;
         ShowNumberAt(obj.Col * TileW + TileW / 2, host.CellCenterY(obj.Col, obj.Row), damage.ToString(), DamageColor);   // 숫자는 물체 자리에
         if (obj.Hp > 0) return;

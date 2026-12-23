@@ -510,6 +510,17 @@ internal sealed unsafe partial class GameWindow
         });
     }
 
+    /// <summary>대사 음성(<c>Bgm\NNNN.bgm</c>) 하나를 효과음처럼 가운데에서 낸다 — 대사 상자의 음성을 끊지 않는다. 같은 표지가 울리는 중이면 안 낸다.</summary>
+    internal void PlayVoiceClip(int id, int tag)
+    {
+        if (_skippingAction || _mixer.IsPlaying(tag)) return;
+        LoadClip(id, pcm =>
+        {
+            if (!Muted && pcm != null) _mixer.PlayEffect(pcm, _effectGain, tag);
+            if (BattleScene.Trace) _backgroundTrace.Enqueue($"turn voice {id} tag {tag}: {(pcm == null ? "파일 없음" : $"{ClipSeconds(pcm):0.0}초")}");
+        });
+    }
+
     /// <summary>배경 실이 남긴 추적 줄 — 주 실이 <see cref="UpdateSounds"/> 에서 파일에 옮겨 적는다.</summary>
     internal readonly System.Collections.Concurrent.ConcurrentQueue<string> _backgroundTrace = new();
 

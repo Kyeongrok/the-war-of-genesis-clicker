@@ -163,6 +163,8 @@ internal sealed unsafe partial class GameWindow
     internal PlayClock PlayTime => _playClock ?? LazyInitializer.EnsureInitialized(ref _playClock, () => new PlayClock(this));
     internal BugReport? _bugReport;
     internal BugReport Bugs => _bugReport ?? LazyInitializer.EnsureInitialized(ref _bugReport, () => new BugReport(this));
+    internal ActionLog? _actions;
+    internal ActionLog Actions => _actions ?? LazyInitializer.EnsureInitialized(ref _actions, () => new ActionLog(this));
     internal StatsScreen? _statsScr;
     internal StatsScreen StatsScr => _statsScr ?? LazyInitializer.EnsureInitialized(ref _statsScr, () => new StatsScreen(this));
     internal ItemBookScreen? _itemBookScr;
