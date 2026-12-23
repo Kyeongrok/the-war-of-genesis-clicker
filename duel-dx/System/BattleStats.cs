@@ -26,8 +26,12 @@ internal sealed class BattleStats(GameWindow host)
     /// </summary>
     internal static readonly string UploadUrl = ReadUrl();
 
+    /// <summary>시험용 받는 곳(<c>DUELDX_STATS_URL</c>, 이 PC 의 wrangler dev 만) — 있으면 화면 밖 시험 · 손으로 빌드한 판도 그쪽에 보낸다.</summary>
+    private static readonly string TestUrl = Environment.GetEnvironmentVariable("DUELDX_STATS_URL") is { } t && t.StartsWith("http://127.0.0.1:") ? t : "";
+
     private static string ReadUrl()
     {
+        if (Environment.GetEnvironmentVariable("DUELDX_STATS_URL") is { } test && test.StartsWith("http://127.0.0.1:")) return test;
         try
         {
             string path = Path.Combine(AppContext.BaseDirectory, UrlFile);
@@ -178,7 +182,7 @@ internal sealed class BattleStats(GameWindow host)
     /// 이 판이 보낼 수 있는 판인가(사용자의 답과 무관) — 받는 곳 주소가 있고, 태그로 낸 릴리즈 판이고(손으로 빌드한 판은 「v0.22.0+3」처럼 + 가 붙는다),
     /// 시험 실행이 아닐 때.
     /// </summary>
-    internal bool CanUploadBuild =>
+    internal bool CanUploadBuild => TestUrl.Length > 0 ||
         UploadUrl.Length > 0 && !GameWindow.Offscreen && !GameWindow.TestRun && GameWindow.AppVersion.StartsWith('v') && !GameWindow.AppVersion.Contains('+');
 
     /// <summary>설치마다 하나인 무작위 번호 — 누구인지는 모르고 같은 설치인지만 안다.</summary>
@@ -197,15 +201,18 @@ internal sealed class BattleStats(GameWindow host)
     /// <summary>
     /// 이 판의 어빌리티 셈을 보낼 줄(파일 하나)에 세운다 — 인터넷이 없으면 다음에 켤 때 다시 보낸다.
     /// 판 요약(전투 번호 · 승패 · 턴 · 시간 · 화면 설정 · 켠 모드 …)은 보내지 않는다 — 전송량을 줄이려고 뺐다(2026-12-15, 사용자 요청).
+    /// 플레이 시간(<see cref="PlayClock"/>)은 따로 보내지 않고 여기에 초로 얹는다 — 받는 쪽은 하루 한 줄(play_days)에 더하기만 한다.
     /// <c>report</c> 는 다시 보낼 때 받는 쪽이 한 번만 넣게 하는 번호다.
     /// </summary>
     private void Enqueue()
     {
         string report = Guid.NewGuid().ToString();
+        var play = host.PlayTime.Pending();
         var body = new
         {
             v = 1,
             report,
+            play,
             skills = _battle.Select(p => new
             {
                 chr = p.Key.Chr, ability = p.Key.Ability, work = p.Key.Work, level = p.Key.Level,
@@ -214,6 +221,7 @@ internal sealed class BattleStats(GameWindow host)
         };
         Directory.CreateDirectory(QueueFolder);
         File.WriteAllText(Path.Combine(QueueFolder, report + ".json"), JsonSerializer.Serialize(body, Json));
+        host.PlayTime.Clear(play);
     }
 
     private static int _uploading;

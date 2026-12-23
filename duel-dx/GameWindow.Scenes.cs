@@ -159,6 +159,8 @@ internal sealed unsafe partial class GameWindow
     internal HiResBackdrop HiBack => _hiBack ?? LazyInitializer.EnsureInitialized(ref _hiBack, () => new HiResBackdrop(this));
     internal BattleStats? _stats;
     internal BattleStats Stats => _stats ?? LazyInitializer.EnsureInitialized(ref _stats, () => new BattleStats(this));
+    internal PlayClock? _playClock;
+    internal PlayClock PlayTime => _playClock ?? LazyInitializer.EnsureInitialized(ref _playClock, () => new PlayClock(this));
     internal BugReport? _bugReport;
     internal BugReport Bugs => _bugReport ?? LazyInitializer.EnsureInitialized(ref _bugReport, () => new BugReport(this));
     internal StatsScreen? _statsScr;

@@ -287,7 +287,7 @@ internal sealed partial class GamePad(GameWindow host)
         _lastPoll = host._realTime;
         bool cursorMoved = !pointer && host._battleLoaded && (now & _map[PadAction.Ability]) != 0 ? ScrollMap(rx, ry, dt) : MoveCursor(rx, ry, dt);
         if (Active && !pointer) PointAtChest();   // 상자 옆에 서면 커서를 상자로(fa-35)
-        if (pressed != 0 || cursorMoved) Active = true;
+        if (pressed != 0 || cursorMoved) { Active = true; host.PlayTime.Touch(); }
         // 오른쪽 스틱으로 커서를 직접 끄는 동안은 커서가 보여야 한다 — 단추 · 십자키를 누르면 다시 숨는다.
         if (cursorMoved) HideMouse = false;
         else if (pressed != 0) HideMouse = true;

@@ -330,12 +330,12 @@ function ovTile(name, main, sub) { return '<div class="tile"><span>' + name + '<
 async function loadOverview() {
   const key = bugKey();
   const cdsKey = (() => { try { return localStorage.getItem('cdsBugAdminKey') || key; } catch { return key; } })();
-  const play = { fd2: null, cds: null }, bugs = { dow: null, fd2: null, cds: null, games: null };
+  const play = { dow: null, fd2: null, cds: null }, bugs = { dow: null, fd2: null, cds: null, games: null };
   const notes = [];
   const jobs = [];
   if (key) jobs.push(fetch('/v1/overview', { headers: { Authorization: 'Bearer ' + key } }).then(async (r) => {
     if (!r.ok) throw new Error(r.status === 401 ? '키가 맞지 않습니다' : 'HTTP ' + r.status);
-    const o = await r.json(); play.fd2 = o.play.fd2; Object.assign(bugs, o.bugs);
+    const o = await r.json(); play.fd2 = o.play.fd2; play.dow = o.play.dow; Object.assign(bugs, o.bugs);
   }).catch((e) => notes.push('창세기전3 · 용의기사2 · 게임 앱: ' + e.message)));
   else notes.push('관리자 키를 넣으면 창세기전3 · 용의기사2 · 게임 앱이 보입니다.');
   // 플레이 시간 합만 내는 /v1/playtime 한 번 — 예전에는 /v1/dashboard 를 기간 넷으로 불러 열 때마다 cds D1 을 육십만 줄씩 읽었다(하루 한도를 넘김, 2026-11-25).
@@ -354,7 +354,7 @@ async function loadOverview() {
   const B = [['dow', '창세기전3'], ['fd2', '용의기사2'], ['cds', '대항해시대'], ['games', '게임 앱']];
   $('ovbugs').innerHTML = '<span class="label">버그 리포트</span>' + B.map(([g, name]) => bugs[g]
     ? ovTile(name, '새로 온 것 ' + n(bugs[g].fresh), '전체 ' + (typeof bugs[g].total === 'string' ? bugs[g].total : n(bugs[g].total))) : ovTile(name, '-', '')).join('');
-  $('ovnote').textContent = '플레이 시간 — 용의기사2 는 전투 기록의 걸린 시간 합(창세기전3 은 판 요약을 안 받아 없음), 대항해시대는 게임을 켜고 끈 시간 합(v1.2.44 부터 끌 때 보냄). 집계는 몇 시간 늦을 수 있습니다.'
+  $('ovnote').textContent = '플레이 시간 — 용의기사2 는 전투 기록의 걸린 시간 합, 창세기전3 은 켜 두고 손을 댄 시간(전투가 끝날 때 보냄, 한국 날짜로 오늘 · 7일 · 30일, 이 기능이 든 버전부터), 대항해시대는 게임을 켜고 끈 시간 합(v1.2.44 부터 끌 때 보냄). 집계는 몇 시간 늦을 수 있습니다.'
     + (notes.length ? ' · ' + notes.join(' · ') : '');
 }
 // 플레이 시간 기간 — 일(24시간) · 주(7일) · 월(30일) · 전체. 고른 것을 기억한다.
@@ -363,8 +363,11 @@ const OV_NAMES = { day: '최근 하루', week: '최근 1주', month: '최근 30�
 function drawOvPlay() {
   $('ovperiod').value = ovPeriod;
   if (!ovData) return;
-  const P = [['fd2', '용의기사2'], ['cds', '대항해시대']];
-  $('ovplay').innerHTML = '<span class="label">플레이 시간</span>' + P.map(([g, name]) => ovData[g]
+  const P = [['fd2', '용의기사2'], ['cds', '대항해시대']], w = ovData.dow && ovData.dow[ovPeriod];
+  // 창세기전3 — 하루 한 줄(play_days)에서: 총 시간, 파트별 시간, 이용자(하루면 그날 수, 길면 하루 평균)
+  const dow = w ? ovTile('창세기전3', hours(w.p1 + w.p2), (ovPeriod === 'day' ? '오늘' : OV_NAMES[ovPeriod]) + ' · 파트1 ' + hours(w.p1) + ' · 파트2 ' + hours(w.p2)
+    + ' · ' + (ovPeriod === 'day' ? n(w.users) + '명' : '하루 평균 ' + n(Math.round(w.users / Math.max(1, w.days))) + '명')) : ovTile('창세기전3', '-', '');
+  $('ovplay').innerHTML = '<span class="label">플레이 시간</span>' + dow + P.map(([g, name]) => ovData[g]
     ? ovTile(name, hours(ovData[g][ovPeriod]), OV_NAMES[ovPeriod]) : ovTile(name, '-', '')).join('');
 }
 $('ovperiod').onchange = (e) => {

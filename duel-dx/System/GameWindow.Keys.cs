@@ -569,7 +569,7 @@ internal sealed unsafe partial class GameWindow
                 break;
             case MenuSendStats:
                 (_sendStats, _statsAskedAt) = (!_sendStats, DateTime.UtcNow.ToString("o"));   // 여기서 고른 때부터 다시 센다
-                Toast(_sendStats ? "전투가 끝나면 어빌리티 통계를 익명으로 보냅니다" : "전투 통계를 보내지 않습니다");
+                Toast(_sendStats ? "전투가 끝나면 어빌리티 통계와 플레이 시간을 익명으로 보냅니다" : "전투 통계를 보내지 않습니다");
                 SaveSettings();
                 break;
             case >= MenuReplayBase and < MenuReplayBase + 500:

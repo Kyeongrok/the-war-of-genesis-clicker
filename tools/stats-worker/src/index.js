@@ -1,6 +1,7 @@
 // 전투 통계를 받는 Cloudflare Worker — 게임(duel-dx/System/BattleStats.cs)이 전투가 끝날 때 요약 한 덩이를 보낸다.
 //
 //   POST /v1/battle   전투 한 판의 어빌리티 셈(skills)을 D1 의 skill_reports 에 판 하나 한 줄(JSON)로 넣는다. 같은 report 번호는 한 번만 들어간다(다시 보내도 안 겹친다).
+//                     play {p1, p2, first} 가 있으면 플레이 시간(초)을 play_days 의 그날 줄에 더한다.
 //   GET  /v1/top      어빌리티별 합계(쓴 횟수 · 피해 · 처치) — 모은 것 전체의 집계만 낸다.
 //   GET  /dashboard   대시보드 페이지(dashboard.js) — /v1/dashboard 에서 어빌리티 · 인물 집계를 받아 그린다. 지금은 누구나 볼 수 있다.
 //   POST /v1/bug      버그 리포트 한 건(게임의 「버그 리포트」 창, duel-dx/System/BugReport.cs) — {id} 를 돌려준다. 설치마다 한 시간에 10 건까지.
@@ -17,7 +18,10 @@
 import { DASHBOARD_HTML } from './dashboard.js';
 import { ABILITIES, CHARACTERS } from './names.js';
 
-const MAX_BODY = 64 * 1024, MAX_SKILLS = 300;
+const MAX_BODY = 64 * 1024, MAX_SKILLS = 300, MAX_PLAY = 24 * 3600;   // 한 번에 받는 플레이 시간은 하루까지
+
+// 한국 날짜(YYYY-MM-DD) — ago 일 전.
+const koreanDay = (ago = 0) => new Date(Date.now() + 9 * 3600_000 - ago * 86400_000).toISOString().slice(0, 10);
 
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
@@ -40,8 +44,12 @@ async function postBattle(request, env) {
     .map((s) => [int(s.chr, 99999), int(s.ability, 99999), int(s.work, 99999), int(s.level, 99),
                  int(s.uses, 100000), int(s.hits, 100000), int(s.damage), int(s.kills, 100000), int(s.heal)]);
   if (!skills.length) return json({ ok: true });
-  const r = await env.DB.prepare('INSERT OR IGNORE INTO skill_reports (report, skills) VALUES (?, ?)')
-    .bind(b.report, JSON.stringify(skills)).run();
+  const add = env.DB.prepare('INSERT OR IGNORE INTO skill_reports (report, skills) VALUES (?, ?)').bind(b.report, JSON.stringify(skills));
+  // 플레이 시간(게임이 지난번 보낸 뒤로 쌓은 초 — duel-dx/System/PlayClock.cs)은 하루 한 줄에 더하기만 한다. 판을 새로 넣었을 때만(changes() = 1) — 재전송은 안 겹친다.
+  const p = b.play && typeof b.play === 'object' ? b.play : null, p1 = int(p?.p1, MAX_PLAY), p2 = int(p?.p2, MAX_PLAY), first = p?.first === true ? 1 : 0;
+  const [r] = await env.DB.batch(p1 + p2 + first === 0 ? [add] : [add, env.DB.prepare(
+    `INSERT INTO play_days (day, p1, p2, users) SELECT ?, ?, ?, ? WHERE changes() = 1
+     ON CONFLICT (day) DO UPDATE SET p1 = p1 + excluded.p1, p2 = p2 + excluded.p2, users = users + excluded.users`).bind(koreanDay(), p1, p2, first)]);
   return r.meta.changes ? json({ ok: true }) : json({ ok: true, duplicate: true });
 }
 
@@ -257,7 +265,7 @@ async function fd2Summary(env) {
 }
 
 // 맨 위 오버뷰(관리자만) — 게임마다 플레이 시간(24시간 · 7일 · 30일 · 전체)과 버그 리포트 수(전체 · 새로 온 것).
-// 시간은 용의기사2 전투 기록의 걸린 시간 합이다(창세기전3 은 판 요약을 안 받게 되어 없다). 시간은 cached()(6시간)로 묵히고, 리포트 수는 바로 센다.
+// 용의기사2 는 전투 기록의 걸린 시간 합(cached() 6시간), 창세기전3 은 play_days(하루 한 줄이라 바로 읽는다 — 한국 날짜로 오늘 · 7일 · 30일, 파트별 초와 이용자 수). 리포트 수는 바로 센다.
 async function overview(env) {
   const ago = (ms) => new Date(Date.now() - ms).toISOString();
   const day = ago(864e5), week = ago(7 * 864e5), month = ago(30 * 864e5);
@@ -268,6 +276,10 @@ async function overview(env) {
   const play = JSON.parse(await cached(env, 'overview-play3', async () => ({
     fd2: await sums(env.FD2_DB, 'plays', 'received_at'),
   })));
+  const since = [koreanDay(), koreanDay(6), koreanDay(29), ''];
+  const dowPlay = await env.DB.prepare(['day', 'week', 'month', 'total'].map((k) =>
+    `SELECT '${k}' AS k, COALESCE(SUM(p1), 0) AS p1, COALESCE(SUM(p2), 0) AS p2, COALESCE(SUM(users), 0) AS users, COUNT(*) AS days FROM play_days WHERE day >= ?`).join(' UNION ALL ')).bind(...since).all();
+  play.dow = Object.fromEntries(dowPlay.results.map(({ k, ...v }) => [k, v]));
   const count = (db, table) => db.prepare(`SELECT COUNT(*) AS total, COALESCE(SUM(status = 'new'), 0) AS fresh FROM ${table}`).first();
   const [dow, fd2, games] = await Promise.all([count(env.DB, 'bug_reports'), count(env.FD2_DB, 'bug_reports'), count(env.GAMES_DB, 'bug_reports')]);
   return json({ play, bugs: { dow, fd2, games } });

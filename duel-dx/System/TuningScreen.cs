@@ -257,7 +257,7 @@ internal sealed unsafe class TuningScreen(GameWindow host)
         ("새 UI (또렷한 글자)", "설정 창을 화면 해상도로 그린다 · 끄면 이전 UI", MenuHiResUi, host._hiResUi),
         ("고해상도 모세스", host.HiBack.StatusLine, MenuHiResMoses, host._hiResMoses),
         // 편의성 탭에서 옮겼다(사용자 요청).
-        ("익명 전투 통계 보내기", "쓴 어빌리티 · 피해 · 조작 방식 — 이름·세이브는 안 보낸다", MenuSendStats, host._sendStats),
+        ("익명 전투 통계 보내기", "쓴 어빌리티 · 피해 · 플레이 시간 — 이름·세이브는 안 보낸다", MenuSendStats, host._sendStats),
     ] : tab == TabComfort ?
     [
         ("조작 안내 글 보이기", "화면 아래에 지금 할 수 있는 조작을 알려 준다", MenuHints, host._showHints),

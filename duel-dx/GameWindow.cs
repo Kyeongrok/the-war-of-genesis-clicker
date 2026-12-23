@@ -739,6 +739,7 @@ internal sealed unsafe partial class GameWindow : IDisposable
             // 게임 시계 — 실제로 흐른 시간 × 게임 속도. 모션·걷기·이펙트·소리 예약이 모두 이 시계를 보므로 함께 빨라진다.
             double real = clock.Elapsed.TotalSeconds, dt = Math.Min(real - _realTime, 0.1) * _gameSpeed / 100.0;
             _realTime = real;
+            PlayTime.Tick(real);   // 플레이 시간 — 컷신도 센다
             // 기술 컷신이 도는 동안은 게임 시계를 세운다 — 영상이 끝나면 멈춘 자리에서 이어 간다(CutscenePlayer).
             if (Cut.Playing)
             {
@@ -773,6 +774,7 @@ internal sealed unsafe partial class GameWindow : IDisposable
             Render();
         }
         Win32.SetThreadExecutionState(Win32.ES_CONTINUOUS);   // 화면 끄기 막음을 푼다
+        PlayTime.Save();
     }
 
     /// <summary>지난 프레임의 실제 시각(초) — 게임 시계(<c>_lastTime</c>)는 여기서 흐른 만큼 × 게임 속도로 나아간다.</summary>
@@ -843,6 +845,7 @@ internal sealed unsafe partial class GameWindow : IDisposable
 
     internal IntPtr WndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
+        PlayTime.OnMessage(msg, lParam);
         if (msg == Win32.WM_MOUSEWHEEL)
         {
             int delta = (short)(((long)wParam >> 16) & 0xFFFF);

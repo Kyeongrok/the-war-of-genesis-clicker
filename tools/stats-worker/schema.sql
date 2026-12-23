@@ -49,3 +49,11 @@ CREATE TABLE IF NOT EXISTS bug_shots (
   data BLOB NOT NULL               -- JPEG
 );
 CREATE INDEX IF NOT EXISTS bug_shots_created ON bug_shots (created_at);
+
+-- 창세기전3 플레이 시간 — 하루(한국 날짜)에 한 줄. 게임이 전투 통계에 얹어 보낸 초를 더하기만 한다(누가 · 어느 판인지는 없다).
+CREATE TABLE IF NOT EXISTS play_days (
+  day   TEXT PRIMARY KEY,             -- YYYY-MM-DD(받은 날, 한국 시간)
+  p1    INTEGER NOT NULL DEFAULT 0,   -- 파트1 초
+  p2    INTEGER NOT NULL DEFAULT 0,   -- 파트2 초
+  users INTEGER NOT NULL DEFAULT 0    -- 그날 처음 보낸 게임 수(하루 이용자)
+) WITHOUT ROWID;

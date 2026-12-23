@@ -29,7 +29,7 @@ npx wrangler d1 execute war-of-genesis-stats --remote --command "SELECT ability,
 ```
 
 판 요약(`battles` 표 — 전투 번호 · 승패 · 턴 · 시간 · 화면 설정 · 기기 · 켠 모드 …)은 2026-12-15 에 뺐다. 전송량과 D1 용량을 줄이려고, 잘 안 보던 것이라서다
-(`migrations/0006_drop_battles.sql` 로 표도 지웠다). 그래서 승률 · 분기별 · 날짜별 · 모드 · 환경 탭과 오버뷰의 창세기전3 플레이 시간이 없어졌다.
+(`migrations/0006_drop_battles.sql` 로 표도 지웠다). 그래서 승률 · 분기별 · 날짜별 · 모드 · 환경 탭이 없어졌다.
 옛 판 게임은 그 칸들을 계속 실어 보내지만 worker 가 버리고 `skills` 만 넣는다.
 
 ## 적히는 것
@@ -38,6 +38,10 @@ npx wrangler d1 execute war-of-genesis-stats --remote --command "SELECT ability,
 물을 때는 `skill_rows` 뷰가 예전 `skill_stats` 꼴(한 줄에 인물 × 어빌리티 하나)로 풀어 준다.
 2026-12-17 전에는 `skill_stats` 에 인물 × 어빌리티마다 한 줄씩 넣었다 — 줄마다 판 번호를 되풀이해 D1 용량 대부분을 먹어서 묶었다(`migrations/0008_skill_reports.sql`).
 이름 · 계정 · IP · 세이브 내용은 적지 않는다.
+
+`play_days`(하루 한 줄: 한국 날짜 · 파트1 초 · 파트2 초 · 이용자 수) — 플레이 시간. 게임(`duel-dx/System/PlayClock.cs`)이 쌓아 둔 초를 전투 통계의 `play: { p1, p2, first }` 로 얹어 보내고,
+받는 쪽은 그날 줄에 더하기만 한다(요청은 안 늘고 전투마다 한 줄 갱신). `first` 는 그 PC 가 그날 처음 보내는 것이라는 표시 — 설치 번호 없이 이용자 수를 센다. 오버뷰의 창세기전3 카드가 이것이다.
+새로 올릴 때는 `migrations/0010_play_days.sql` 을 먼저 돌리고 배포한다.
 
 ## 버그 리포트
 
