@@ -109,6 +109,8 @@ internal sealed class TowerDefenseScene(GameWindow host)
     private readonly List<(double At, int Enemy)> _spawns = [];
 
     private int _gold, _lives, _wave;
+    private TowerDefenseGoldMeter? _goldMeter;
+    private TowerDefenseGoldMeter GoldMeter => _goldMeter ??= new(this);
     private double _sim, _lastClock = -1, _nextWaveIn = -1;
     private int _speed = 1;
     private Phase _phase;
@@ -164,7 +166,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
         Start(stage);
         if (chapter <= 0) return;   // DUELDX_TD_CHAPTER=0 은 챕터 고르기 창에서 멈춘다
         StartStage(stage, chapter);
-        if (int.TryParse(Environment.GetEnvironmentVariable("DUELDX_TD_GOLD"), out int g)) _gold = g;
+        if (int.TryParse(Environment.GetEnvironmentVariable("DUELDX_TD_GOLD"), out int g)) { _gold = g; GoldMeter.Reset(g); }
         if (n > 1) _wave = Math.Min(n - 1, _stage.Waves.Length - 1);
     }
 
@@ -220,6 +222,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
     {
         _towers.Clear(); _enemies.Clear(); _shots.Clear(); _fx.Clear(); _beams.Clear(); _floats.Clear(); _spawns.Clear();
         _gold = _stage.StartGold;
+        GoldMeter.Reset(_gold);
         _lives = _stage.StartLives;
         _wave = 0;
         _sim = 0;
@@ -871,8 +874,8 @@ internal sealed class TowerDefenseScene(GameWindow host)
         _gold -= def.Cost;
         _towers.Add(new Tower(def, col, row, x, y));
         host.Play(PlaceSound);
-        // 병종은 이어서 지을 수 있게 고른 채로, 영웅 · 골드가 모자라면 풀어 둔다.
-        if (def.Hero || _gold < def.Cost) _pick = -1;
+        _floats.Add(($"-{def.Cost}", x, y - 76, _sim, Red));
+        _pick = -1;   // 하나 지으면 고르기를 푼다(td-23) — 이어 지으려면 숫자 키나 카드를 다시
     }
 
     /// <summary>짓는 소리 — 모세스 단추 소리를 빌린다.</summary>
@@ -1211,12 +1214,13 @@ internal sealed class TowerDefenseScene(GameWindow host)
             int sx = ox + tx, sy = fy + ty;
             if (sy > fy && sy < oy + FieldH) Outlined(text, sx - text.Length * 3, sy, color, 12);
         }
+        GoldMeter.Draw(_gold, host._lastTime, ox + 8, oy + 9);   // 떨어지는 「-값」이 맵 위로 내려와 맵보다 뒤에 그린다
         if (_phase != Phase.Playing) DrawResult(ox, oy);
         if (_loading is { IsCompleted: false }) Outlined($"인물 그림을 불러오는 중… {_loaded}/{_toLoad}", ox + 8, oy + FieldH - 22, Dim, 11);
         host.DrawToast();
     }
 
-    /// <summary>맵 · 길 · 유닛 · 탄 — 글은 여기서 쓰지 않는다(<see cref="DrawFieldLabels"/>, <see cref="TowerDefenseZoom.Render"/>).</summary>
+    /// <summary>맵 · 길 · 유닛 · 탄 — 새 UI 층에 가는 글은 여기서 쓰지 않는다(<see cref="DrawFieldLabels"/>, <see cref="TowerDefenseZoom.Render"/>).</summary>
     private void DrawField(int ox, int oy)
     {
         DrawMap(ox, oy);
@@ -1233,16 +1237,11 @@ internal sealed class TowerDefenseScene(GameWindow host)
         host._uiClip = clipBefore;
     }
 
-    /// <summary>맵 칸 위의 글 — 입구 · 출구, 그림 없는 인물의 이름표, 배율.</summary>
+    /// <summary>맵 칸 위의 글 — 그림 없는 인물의 이름표, 배율.</summary>
     private void DrawFieldLabels(int ox, int oy)
     {
         var clipBefore = host._uiClip;
         host._uiClip = (ox, oy, FieldW, ViewH);
-        if (_pathOrder.Count > 0)
-        {
-            GateLabel(ox, oy, _pathOrder[0], "입구", 0xFF40C060);
-            GateLabel(ox, oy, _pathOrder[^1], "출구", 0xFFE04848);
-        }
         foreach (var (name, x, y, color) in _tags)
             if (OnField(x, y) is var (tx, ty) && tx > -14 && tx < FieldW + 14 && ty > 14 && ty < ViewH - 28) NameTag(name, ox + tx, oy + ty, color);
         if (_zoom.Scale != 1) Outlined($"{_zoom.Scale * 100:0}%", ox + 6, oy + 4, 0xFFFFFFFF, 11);
@@ -1322,30 +1321,23 @@ internal sealed class TowerDefenseScene(GameWindow host)
     private void DrawGates(int ox, int oy)
     {
         if (_pathOrder.Count == 0) return;
-        Gate(ox, oy, _pathOrder[0], 0xFF40C060);
-        Gate(ox, oy, _pathOrder[^1], 0xFFE04848);
+        Gate(ox, oy, _pathOrder[0], "입구", 0xFF40C060);
+        Gate(ox, oy, _pathOrder[^1], "출구", 0xFFE04848);
     }
 
-    private void Gate(int ox, int oy, (int Col, int Row) cell, uint color)
+    private void Gate(int ox, int oy, (int Col, int Row) cell, string label, uint color)
     {
         var (x, y) = CellTopLeft(ox, oy, cell.Col, cell.Row);
         bool pulse = (int)(_sim * 3) % 2 == 0;
         host.StrokeRect(x, y, Cell, CellH, color);
         host.StrokeRect(x + 1, y + 1, Cell - 2, CellH - 2, pulse ? 0xFFFFFFFF : color);
-    }
-
-    private void GateLabel(int ox, int oy, (int Col, int Row) cell, string label, uint color)
-    {
-        var (fx, fy) = CellFoot(cell.Col, cell.Row);
-        var (cx, top) = OnField(fx, fy - CellH / 2);
-        var (_, bottom) = OnField(fx, fy + CellH / 2);
-        // 키워서 칸이 화면 밖이면 이름표도 안 보인다
-        if (cx < -Cell || cx > FieldW + Cell || bottom < 0 || top > ViewH) return;
-        int lx = Math.Clamp(ox + cx - 18, ox + 2, ox + FieldW - 40), ly = oy + (top - 20 < 2 ? bottom + 2 : top - 20);
-        if (ly + 17 > oy + ViewH) return;
+        // 이름표는 유닛보다 먼저 판에 바로 그린다 — 새 UI 층의 글은 늘 유닛 위에 떠 들어오는 적을 가렸다(td-24)
+        int lx = Math.Clamp(x + Cell / 2 - 18, ox + 2, ox + _zoom.SeenW - 40), ly = y - 20 < oy + 2 ? y + CellH + 2 : y - 20;
+        if (ly + 17 > oy + _zoom.SeenH || x >= ox + _zoom.SeenW || x + Cell <= ox || y + CellH <= oy) return;   // 키워서 칸이 화면 밖이면 이름표도 없다
         host.FillRect(lx, ly, 36, 17, color);
         host.StrokeRect(lx, ly, 36, 17, 0xFFFFFFFF);
-        Outlined(label, lx + 5, ly + 1, 0xFFFFFFFF, 11);
+        host.DrawText(label, lx + 6, ly + 2, 0xFF000000, 11);
+        host.DrawText(label, lx + 5, ly + 1, 0xFFFFFFFF, 11);
     }
 
     private void DrawPlacement(int ox, int oy)
@@ -1501,7 +1493,6 @@ internal sealed class TowerDefenseScene(GameWindow host)
     {
         host.FillRect(ox, oy, FieldW, Top, 0xFF10141E);
         host.FillRect(ox, oy + Top - 1, FieldW, 1, 0xFF404C70);
-        Outlined($"골드 {_gold}", ox + 8, oy + 9, Gold, 13);
         Outlined($"생명 {_lives}", ox + 100, oy + 9, _lives <= 5 ? Red : Green, 13);
         int best = _save.BestWave.GetValueOrDefault(ChapterKey(_stage.Id, _chapter));
         Outlined($"웨이브 {_wave}/{_stage.Waves.Length}", ox + 172, oy + (best > 0 ? 3 : 9), 0xFFFFFFFF, 13);
