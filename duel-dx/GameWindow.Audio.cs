@@ -511,13 +511,14 @@ internal sealed unsafe partial class GameWindow
     }
 
     /// <summary>대사 음성(<c>Bgm\NNNN.bgm</c>) 하나를 효과음처럼 가운데에서 낸다 — 대사 상자의 음성을 끊지 않는다. 같은 표지가 울리는 중이면 안 낸다.</summary>
-    internal void PlayVoiceClip(int id, int tag)
+    internal void PlayVoiceClip(Part1TurnCall.Clip clip, int tag)
     {
         if (_skippingAction || _mixer.IsPlaying(tag)) return;
-        LoadClip(id, pcm =>
+        LoadClip(clip.Snd, pcm =>
         {
+            if (pcm != null) pcm = Part1TurnCall.Cut(pcm, clip);
             if (!Muted && pcm != null) _mixer.PlayEffect(pcm, _effectGain, tag);
-            if (BattleScene.Trace) _backgroundTrace.Enqueue($"turn voice {id} tag {tag}: {(pcm == null ? "파일 없음" : $"{ClipSeconds(pcm):0.0}초")}");
+            if (BattleScene.Trace) _backgroundTrace.Enqueue($"turn voice {clip.Snd} tag {tag}: {(pcm == null ? "파일 없음" : $"{ClipSeconds(pcm):0.0}초")}");
         });
     }
 
