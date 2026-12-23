@@ -1459,7 +1459,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
             Outlined(tabs[i], ox + 14, ty + 8, _tab == i ? 0xFFFFFFFFu : Dim, 13);
         }
         if (SkillTower is { } st) { _skills.DrawCards(st, ox, oy, _hoverSkill); return; }
-        Outlined(_tab == 0 ? $"{TowerDefenseChapterPick.NameOf(_chapter)} 병종 — 1~{Math.Min(9, TabCards().Count())} 키 · Tab 영웅" : $"{TowerDefenseChapterPick.NameOf(_chapter)} 영웅 — 하나씩만 · 둘레 타워를 세게 하는 오라", ox + TabW + 8, py + 4, Dim, 11);
+        Outlined(_tab == 0 ? $"{TowerDefenseChapterPick.NameOf(_chapter)} 병종 — Tab 영웅" : $"{TowerDefenseChapterPick.NameOf(_chapter)} 영웅 — 하나씩만 · 둘레 타워를 세게 하는 오라", ox + TabW + 8, py + 4, Dim, 11);
         int n = 0;
         foreach (int card in TabCards())
         {
@@ -1477,6 +1477,12 @@ internal sealed class TowerDefenseScene(GameWindow host)
             host.FillRect(x + 1, y + CardH - 14, CardW - 2, 13, 0xB0000000);
             Outlined(cost, x + CardW / 2 - cost.Length * 3 - 2, y + CardH - 14, built ? Dim : poor ? Red : Gold, 11);
             if (sprite == null) Outlined(def.Name.Length > 4 ? def.Name[..4] : def.Name, x + 4, y + 14, 0xFFFFFFFF, 10);
+            // 단축키 — 왼쪽 위 숫자(OnKey 의 1~9 와 같은 차례, 열째부터는 키가 없다). n 은 위에서 이미 하나 늘었다
+            if (n <= 9)
+            {
+                host.FillRect(x + 1, y + 1, 13, 14, 0xD0000000);
+                Outlined(n.ToString(), x + 4, y + 1, built || poor ? Dim : 0xFFFFFFFFu, 11);
+            }
         }
     }
 
