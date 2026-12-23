@@ -560,7 +560,7 @@ internal sealed unsafe partial class BattleScene
         var user = host._units[_turn];
         if (!ObjectHostile(obj, user)) return false;
         if (user.Data is not { } c || Work(c.BasicWorkId) is not { } w || !CanAfford(user, w)) return false;
-        if (InWorkRange(w, user.Col, user.Row, obj.Col, obj.Row, user)) return TryBreakObject(obj.Col, obj.Row);
+        if (ObjectAimCell(w, user, user.Col, user.Row, obj, (col, row)) is { } near) return TryBreakObject(near.Col, near.Row);
         if (ComputeRange(user) is not { } range) return false;
         int best = ObjectAttackCell(user, w, obj, range);
         if (best < 0 || PathWithin(range, user.Col, user.Row, best) is not { } path)
@@ -570,8 +570,21 @@ internal sealed unsafe partial class BattleScene
         }
         CommitMoveForAction();
         _commitUndo = null;
-        _routine = WalkThenBreak(user, path, obj.Col, obj.Row);
+        var aim = ObjectAimCell(w, user, best % host.Cols, best / host.Cols, obj, (col, row)) ?? (obj.Col, obj.Row);
+        _routine = WalkThenBreak(user, path, aim.Col, aim.Row);
         return true;
+    }
+
+    /// <summary>
+    /// (fromCol, fromRow) 에 서서 그 물체를 겨눌 칸 — 물체가 차지한 칸 가운데 사거리에 드는 것(누른 칸 <paramref name="prefer"/> 이 들면 그 칸). 없으면 null.
+    /// 전에는 기준 칸 하나만 재서, 두 칸짜리 바리케이드의 오른쪽 칸이 빨간데도 누르면 「거기까지 가서 칠 수 없습니다」였다(버그 리포트 #185).
+    /// </summary>
+    internal (int Col, int Row)? ObjectAimCell(WorkData w, UnitState user, int fromCol, int fromRow, DemoObject obj, (int Col, int Row)? prefer = null)
+    {
+        if (prefer is { } p && ObjectAt(p.Col, p.Row) == obj && InWorkRange(w, fromCol, fromRow, p.Col, p.Row, user)) return p;
+        foreach (var (c, r, _, _) in FootprintCells(obj))
+            if (ObjectAt(c, r) == obj && InWorkRange(w, fromCol, fromRow, c, r, user)) return (c, r);
+        return null;
     }
 
     /// <summary>그 물체를 기본공격으로 칠 수 있는 칸 가운데 가장 싼 칸(판 번호) — 없으면 −1.</summary>
@@ -580,7 +593,7 @@ internal sealed unsafe partial class BattleScene
         int best = -1, bestCost = int.MaxValue;
         for (int i = 0; i < range.Cost.Length; i++)
         {
-            if (range.Cost[i] >= bestCost || !range.CanReach(i) || !InWorkRange(w, i % host.Cols, i / host.Cols, obj.Col, obj.Row, user)) continue;
+            if (range.Cost[i] >= bestCost || !range.CanReach(i) || ObjectAimCell(w, user, i % host.Cols, i / host.Cols, obj) == null) continue;
             bestCost = range.Cost[i];
             best = i;
         }
@@ -594,7 +607,7 @@ internal sealed unsafe partial class BattleScene
     internal int ObjectAttackCost(UnitState user, DemoObject obj)
     {
         if (user.Data is not { } c || Work(c.BasicWorkId) is not { } w || !CanAfford(user, w)) return -1;
-        if (InWorkRange(w, user.Col, user.Row, obj.Col, obj.Row, user)) return 0;
+        if (ObjectAimCell(w, user, user.Col, user.Row, obj) != null) return 0;
         if (ComputeRange(user) is not { } range) return -1;
         int best = ObjectAttackCell(user, w, obj, range);
         return best < 0 || PathWithin(range, user.Col, user.Row, best) == null ? -1 : range.Cost[best];
@@ -602,15 +615,20 @@ internal sealed unsafe partial class BattleScene
 
     internal IEnumerator<bool> WalkThenBreak(UnitState user, List<(int Col, int Row)> path, int col, int row)
     {
+        // 구조물을 치러 갈 때는 대장만 움직인다 — 용병은 제자리에 둔다(사용자 요청, 버그 리포트 #184). 평소 걸음에는 따라다닌다(SyncFollowers).
+        int userIndex = Array.IndexOf(host._units, user);
+        _skillLeader = userIndex;
         foreach (var cell in path) user.Path.Enqueue(cell);
         while (user.IsBusy) yield return true;
+        _formationAt[userIndex] = (user.Col, user.Row);
         user.Facing = FacingToward(user.Col, user.Row, col, row);
         if (ObjectAt(col, row) is { Data.Breakable: true, Alive: true } obj && ObjectHostile(obj, user)
             && user.Data is { } c && Work(c.BasicWorkId) is { } w && InWorkRange(w, user.Col, user.Row, col, row, user))
         {
-            var attack = UseWorkRoutine(Array.IndexOf(host._units, user), w, -1, col, row, []);
+            var attack = UseWorkRoutine(userIndex, w, -1, col, row, []);
             while (attack.MoveNext()) yield return true;
         }
+        if (_skillLeader == userIndex) _skillLeader = -1;   // 치지 못하고 끝났을 때
     }
 
     /// <summary>부서지거나 열린 상자가 든 것을 준다 — 아이템이 있으면 아이템, 없으면 GP(0x100e7d31, 명령 0x3f4·0x3f5).</summary>

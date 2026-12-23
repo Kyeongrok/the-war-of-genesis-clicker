@@ -400,6 +400,9 @@ public sealed class GameDatabase
                                                        U16(a, o + 6), a[o + 8], U16(a, o + 9), a[o + 11], a[o + 12], U16(a, o + 24),
                                                        U16(a, o + 18), U16(a, o + 20), U16(a, o + 22));
         }
+        // 파이널 버스터(90)의 선행 1 이 원본 .abi 에서 자기 자신(Lv10)이라 영영 못 배운다 — 게임 설명 글(TXR 2064 「엘레멘탈 버스터 lv10
+        // (카운터 블레이드 lv10) 필요」)대로 엘레맨탈 버스터(80)로 바로잡는다(버그 리포트 #186).
+        if (abilities.TryGetValue(90, out var finalBuster) && finalBuster.Prereq1 == 90) abilities[90] = finalBuster with { Prereq1 = 80 };
         AddNewAbilities(abilities, skills, text);
         foreach (var w in works.Values)
             if (w.AbilityId != 0 && w.Level != 0 && abilities.TryGetValue(w.AbilityId, out var ab))

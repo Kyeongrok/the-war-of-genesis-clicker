@@ -717,6 +717,8 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
             // 걸은 뒤 저장·불러오기면 걸음 비용이 사라졌다(감사5 S2).
             host._units[index].OriginCol = host._units[index].Col;
             host._units[index].OriginRow = host._units[index].Row;
+            if (!host._scene.IsPart1)
+                foreach (var f in FollowersOf(index)) (f.OriginCol, f.OriginRow) = f.Path.Count > 0 ? f.Path.Last() : (f.Col, f.Row);
         }
         _walkChecked = (index, host._units[index].Col, host._units[index].Row);
         // 불러온 판의 카메라(감사5 S7) — 시작 카메라·페이드인 뒤, 되살린 차례가 서는 이 자리에서 놓는다. 카메라가 없는 옛 세이브는
@@ -866,6 +868,9 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
     /// <summary>공격·어빌리티를 열 때 걸음 비용을 빼기 전 값 — 취소하면 되돌린다.</summary>
     internal (int Tp, int OriginCol, int OriginRow)? _commitUndo;
 
+    /// <summary><see cref="_commitUndo"/> 와 함께 — 따라 걸은 부하들이 값을 내기 전 값.</summary>
+    private readonly List<(UnitState Unit, int Tp, int OriginCol, int OriginRow)> _commitUndoFollowers = [];
+
     /// <summary>공격 대상 고르기·어빌리티 목록을 닫는다. <paramref name="refund"/> 면 열 때 뺀 걸음 비용을 돌려준다.</summary>
     internal void CancelTargeting(bool refund = false)
     {
@@ -874,6 +879,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
         {
             var u = host._units[_turn];
             (u.Tp, u.OriginCol, u.OriginRow) = undo;
+            foreach (var (f, tp, col, row) in _commitUndoFollowers) (f.Tp, f.OriginCol, f.OriginRow) = (tp, col, row);
         }
         _commitUndo = null;
         _attackCursor = -1;
@@ -891,6 +897,8 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
     {
         var u = host._units[_turn];
         _commitUndo = (u.Tp, u.OriginCol, u.OriginRow);
+        _commitUndoFollowers.Clear();
+        foreach (var f in FollowersOf(_turn)) _commitUndoFollowers.Add((f, f.Tp, f.OriginCol, f.OriginRow));
         CommitMove(u);
     }
 
@@ -901,6 +909,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
         var u = host._units[_turn];
         if (u.IsBusy || (u.Col == u.OriginCol && u.Row == u.OriginRow)) return false;
         u.WarpTo(u.OriginCol, u.OriginRow);
+        UndoFollowerBrowse(_turn);
         return true;
     }
 
@@ -922,6 +931,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
         if (ComputeRange(u) is { } range && range.CanReach(u.Row * host.Cols + u.Col)) u.Tp -= range.Cost[u.Row * host.Cols + u.Col];
         u.OriginCol = u.Col;
         u.OriginRow = u.Row;
+        if (_turn >= 0 && host._units[_turn] == u) PayFollowerBrowse(_turn);   // 따라 걸은 부하도 이때 한 번만 낸다(버그 리포트 #184)
     }
 
     /// <summary>파트1 — 차례 시작 칸 그대로이고 아직 아무것도 안 했나(<c>0x1003e5c0</c>~: 이동 · 행동이 다 남고 칸이 같다).</summary>
@@ -947,7 +957,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
         // 파트1 — 차례 시작 칸 그대로이고 아직 아무것도 안 했나(0x1003e5c0~: 이동 · 행동이 다 남고 칸이 같다). CommitMove 가 시작 칸을 옮기기 전에 본다.
         bool part1Stayed = Part1Stayed(u);
         int restStance = Part1RestStance(index);   // 링 단추 글(자세 이름)과 같은 규칙 — 시작 칸을 옮기기 전에 본다
-        SettleFollowers(index);   // 부대 이동 — 행동을 정한 지금 부하가 따라온다(버그 리포트 #177)
+        SettleFollowers(index);   // 부대 이동 — 아직 안 따라온 부하가 있으면 지금(버그 리포트 #177)
         CommitMove(u);
         // TP 를 다 쓰고(≤ 0) 끝나는 차례는 휴식이 아니다 — 원본은 깃발만 내리고(0x10071e20 → 0x10074400) 자동 휴식(WAITNEXT 0x10067a7a)에
         // 오지 않아 <b>음수 TP(빚)가 그대로 남는다</b>. 다음 차례가 그만큼 늦다(ba-20 K1). 전에는 늘 0 으로 올려 줘 연속 행동이 공짜였다.

@@ -105,7 +105,7 @@ internal static class HangWatchdog
         return string.Join(" · ", parts);
     }
 
-    private static void Append(string line)
+    internal static void Append(string line)
     {
         try { File.AppendAllText(BugReport.CrashLogPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {GameWindow.AppVersion}  {line}{Environment.NewLine}"); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }

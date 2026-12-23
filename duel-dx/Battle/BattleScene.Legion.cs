@@ -503,6 +503,14 @@ internal sealed unsafe partial class BattleScene
             if (best < 0) return;
             goal = best;
         }
+        // 내 대장이 자리를 고르는 중 — 미리 걷기다. 영역은 출발 칸에서 세었으니 길은 지금 칸에서 다시 찾고, 값은 행동을 정할 때 한 번만 낸다.
+        if (PlayerBrowsing(follower.LeaderIndex))
+        {
+            if (PathWithin(range, follower.Col, follower.Row, goal) is not { Count: > 0 } path) return;
+            foreach (var step in path) follower.Path.Enqueue(step);
+            host.PlayWalkSound(follower);
+            return;
+        }
         foreach (var step in range.PathTo(goal)) follower.Path.Enqueue(step);
         PayFollowerWalk(follower, range, goal);
         host.PlayWalkSound(follower);
@@ -589,15 +597,50 @@ internal sealed unsafe partial class BattleScene
     }
 
     /// <summary>
-    /// 파트2 — 내가 조종하는 대장이 제 차례에 자리를 고르는 중인가. 이때 걷기는 물릴 수 있는 미리 걷기라 부하를 따라 보내지 않는다:
-    /// 멈출 때마다 따라오게 했더니 부하만 걸음 값을 거듭 내, 자리를 고르는 사이 TP 를 다 써 버렸다(버그 리포트 #177).
+    /// 파트2 — 내가 조종하는 대장의 차례인가. 이때 걷기는 물릴 수 있는 미리 걷기다: 부하는 대장이 멈출 때마다 따라오되 걸음 값은 안 내고,
+    /// 행동을 정할 때(<see cref="CommitMove"/>) 출발 칸 → 지금 칸의 값을 대장과 함께 한 번만 낸다(<see cref="PayFollowerBrowse"/>, 버그 리포트 #184).
+    /// 멈출 때마다 값을 내게 했을 때는 자리를 고르는 사이 부하 TP 가 다 새었고(#177), 아예 안 따라오게 했더니 부하를 비키게 하고 들어설 수 없었다.
     /// 파트1 부하의 걸음은 TP 를 안 쓰므로 그대로 둔다.
     /// </summary>
     private bool PlayerBrowsing(int leaderIndex) =>
         leaderIndex == _turn && !host._scene.IsPart1 && (uint)leaderIndex < (uint)host._units.Length && IsMine(host._units[leaderIndex]);
 
+    /// <summary>자리를 고르는 동안 따라 걸은 부하의 값을 낸다 — 출발 칸에서 마지막으로 설 칸까지 한 번(헤맨 걸음은 안 센다). 걷는 중이면 도착 칸으로 센다.</summary>
+    private void PayFollowerBrowse(int leaderIndex)
+    {
+        if (!PlayerBrowsing(leaderIndex)) return;
+        foreach (var f in FollowersOf(leaderIndex))
+        {
+            if (!f.Alive || !f.OnField) continue;
+            var (col, row) = f.Path.Count > 0 ? f.Path.Last() : (f.Col, f.Row);
+            if ((col, row) == (f.OriginCol, f.OriginRow)) continue;
+            int before = f.Tp;
+            if (ComputeRange(f) is { } range) PayFollowerWalk(f, range, row * host.Cols + col);
+            (f.OriginCol, f.OriginRow) = (col, row);
+            if (Trace)
+                System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dueldx_trace.log"),
+                    $"follower browse pay: chr {f.ChrCode} → ({col},{row}) TP {before} → {f.Tp}" + Environment.NewLine);
+        }
+    }
+
+    /// <summary>대장이 걸음을 물렸다 — 따라 걸은 부하도 출발 칸으로 되돌린다(값은 아직 안 냈다).</summary>
+    private void UndoFollowerBrowse(int leaderIndex)
+    {
+        if (!PlayerBrowsing(leaderIndex)) return;
+        foreach (var f in FollowersOf(leaderIndex))
+        {
+            if (!f.Alive || !f.OnField) continue;
+            _followerTarget.Remove(f);
+            f.WarpTo(f.OriginCol, f.OriginRow);
+        }
+        _formationAt[leaderIndex] = (host._units[leaderIndex].Col, host._units[leaderIndex].Row);
+        if (Trace)
+            System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dueldx_trace.log"),
+                $"follower browse undo: leader ({host._units[leaderIndex].Col},{host._units[leaderIndex].Row}) " + string.Join(" ", FollowersOf(leaderIndex).Select(f => $"{f.ChrCode}@({f.Col},{f.Row}) TP {f.Tp}")) + Environment.NewLine);
+    }
+
     /// <summary>
-    /// 내 대장이 움직인 뒤 쉬기로 정했다 — 그때 한 번만 진형을 다시 세운다(원본 「이동 + 휴식」). 부하는 걸음 값을 한 번 내고 남은 TP 로 쉰다.
+    /// 내 대장이 움직인 뒤 쉬기로 정했다 — 아직 이 자리로 진형을 안 세웠으면 지금 세운다(원본 「이동 + 휴식」). 값은 바로 뒤 <see cref="CommitMove"/> 가 낸다.
     /// 기술을 쓴 자리 그대로면 원본대로 안 짓지만, 대장에게서 너무 멀어진(거리 4 밖) 부하가 있으면 따라오게 한다.
     /// </summary>
     private void SettleFollowers(int leaderIndex)
@@ -607,8 +650,8 @@ internal sealed unsafe partial class BattleScene
         if (!leader.Alive || !leader.OnField || leader.LegionId == 0 || leader.LeaderIndex >= 0) return;
         var followers = FollowersOf(leaderIndex);
         if (followers.Count == 0) return;
-        bool moved = leader.Col != leader.OriginCol || leader.Row != leader.OriginRow
-                     || (_formationAt.TryGetValue(leaderIndex, out var last) && last != (leader.Col, leader.Row));
+        bool moved = _formationAt.TryGetValue(leaderIndex, out var last) ? last != (leader.Col, leader.Row)
+                     : leader.Col != leader.OriginCol || leader.Row != leader.OriginRow;
         if (!moved && followers.All(f => Math.Abs(f.Col - leader.Col) + Math.Abs(f.Row - leader.Row) <= 4)) return;
         _formationAt[leaderIndex] = (leader.Col, leader.Row);
         AssignFormationTargets(leaderIndex);
@@ -640,11 +683,16 @@ internal sealed unsafe partial class BattleScene
             // 대장이 같은 칸에 그대로 서 있으면 진형을 다시 셈하지 않는다 — 칸을 넓게 훑어 값이 비싸다.
             bool seen = _formationAt.TryGetValue(i, out var last);
             if (seen && last == (leader.Col, leader.Row)) continue;
-            if (seen && PlayerBrowsing(i)) continue;   // 아직 자리를 고르는 중 — 휴식할 때 SettleFollowers 가 따라오게 한다
             _formationAt[i] = (leader.Col, leader.Row);
             // 처음 본 대장(전투 시작 · 불러온 직후 · 증원)은 자리만 적어 둔다 — 원본은 대장이 걸었을 때만 진형을 다시 세운다.
             // 전에는 여기서 바로 다시 세워, 시작하자마자 온 군단이 배치 대열을 깨고 한 칸씩 움직였다(피드백 fg-31 a).
             if (!seen) continue;
+            // 자리를 고르다 출발 칸으로 되돌아왔으면 부하도 제 출발 칸으로 — 안 움직인 것과 같아 값이 없다.
+            if (PlayerBrowsing(i) && (leader.Col, leader.Row) == (leader.OriginCol, leader.OriginRow))
+            {
+                foreach (var f in FollowersOf(i)) { _followerTarget[f] = (f.OriginCol, f.OriginRow); TryAdvanceFollower(f); }
+                continue;
+            }
             ReformFollowers(i);
         }
 

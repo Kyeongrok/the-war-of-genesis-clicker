@@ -1538,10 +1538,10 @@ internal sealed unsafe partial class GameWindow : IDisposable
     internal void Render()
     {
         UpdateFullscreenMenu();
-        if (!PerfLog) { Compose(); SnapBurst(); Upload(); Draw(); return; }
+        if (!PerfLog) { Compose(); SnapBurst(); Lost.Guard(() => { Upload(); Draw(); }); return; }
         _perf.Restart(); Compose(); double c = _perf.Elapsed.TotalMilliseconds;
-        Upload(); double u = _perf.Elapsed.TotalMilliseconds;
-        Draw(); double d = _perf.Elapsed.TotalMilliseconds;
+        double u = c;
+        Lost.Guard(() => { Upload(); u = _perf.Elapsed.TotalMilliseconds; Draw(); }); double d = _perf.Elapsed.TotalMilliseconds;
         _pc += c; _pu += u - c; _pd += d - u; _pn++;
         if (_realTime - _pStart >= 1)
         {
@@ -2016,7 +2016,39 @@ internal sealed unsafe partial class GameWindow : IDisposable
         if (under) _ctx.OMSetBlendState(null);
         Hi.Present();   // 새 UI 층(창 해상도)을 판 그림 위에
         if (_gpuShotAsked) { _gpuShotAsked = false; SaveGpuShot(); }
-        _swapChain.Present(1, PresentFlags.None);
+        var shown = _swapChain.Present(1, PresentFlags.None);
+        if (DeviceLoss.IsLoss(shown)) shown.CheckError();   // 끊긴 장치 — DeviceLoss 가 받아 다시 만든다
+    }
+
+    private DeviceLoss? _lost;
+
+    /// <summary>그래픽 장치가 끊기면 다시 만드는 이.</summary>
+    internal DeviceLoss Lost => _lost ??= new DeviceLoss(this);
+
+    /// <summary>끊긴 장치와 거기 딸린 것(스왑체인 · 텍스처 · 셰이더 · 새 UI 층)을 버리고 새로 만든다 — <see cref="DeviceLoss"/>.</summary>
+    internal void RecreateDevice()
+    {
+        ReleaseDevice();
+        CreateDevice();
+        CreateSwapChain();
+    }
+
+    /// <summary>장치에 딸린 것을 모두 놓는다. 여러 번 불러도 된다.</summary>
+    private void ReleaseDevice()
+    {
+        _backBufferRtv?.Dispose();
+        if (_frameWait != IntPtr.Zero) { Win32.CloseHandle(_frameWait); _frameWait = IntPtr.Zero; }
+        _swapChain?.Dispose();
+        _hi?.Dispose();
+        _boardSrv?.Dispose();
+        _boardTex?.Dispose();
+        _ps?.Dispose();
+        _vs?.Dispose();
+        _ctx?.ClearState();
+        _ctx?.Flush();   // 같은 창에 새 스왑체인을 달려면 옛것이 정말 풀려야 한다
+        _ctx?.Dispose();
+        _device?.Dispose();
+        (_backBufferRtv, _swapChain, _boardSrv, _boardTex, _ps, _vs, _ctx, _device) = (null!, null!, null!, null!, null!, null!, null!, null!);
     }
 
     /// <summary>스냅샷을 청했을 때 DUELDX_GPUSHOT=1 이면 다음 틀의 백버퍼도 뜬다(화면 밖 시험용 — 판 위에 새 UI 층이 실제로 겹쳐 나오는지 본다).</summary>
@@ -2058,16 +2090,7 @@ internal sealed unsafe partial class GameWindow : IDisposable
         if (_active == this) _active = null;
         _mixer.Dispose();
         DestroyCursors();
-        _backBufferRtv?.Dispose();
-        if (_frameWait != IntPtr.Zero) { Win32.CloseHandle(_frameWait); _frameWait = IntPtr.Zero; }
-        _swapChain?.Dispose();
-        _hi?.Dispose();
-        _boardSrv?.Dispose();
-        _boardTex?.Dispose();
-        _ps?.Dispose();
-        _vs?.Dispose();
-        _ctx?.Dispose();
-        _device?.Dispose();
+        ReleaseDevice();
         if (_hwnd != IntPtr.Zero) { Win32.DestroyWindow(_hwnd); _hwnd = IntPtr.Zero; }
     }
 }

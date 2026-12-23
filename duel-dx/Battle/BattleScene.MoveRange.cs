@@ -90,9 +90,9 @@ internal sealed unsafe partial class BattleScene
         _rangeTp = unit.Tp;
     }
 
-    /// <summary>이동 영역을 셀 출발 칸 — 차례인 인물은 차례 시작 자리, 나머지는 지금 자리.</summary>
+    /// <summary>이동 영역을 셀 출발 칸 — 차례인 인물(과 자리를 고르는 내 대장을 따라 걷는 부하)은 걸음 값을 아직 안 낸 출발 자리, 나머지는 지금 자리.</summary>
     internal (int Col, int Row) RangeOrigin(UnitState unit) =>
-        _turn >= 0 && host._units[_turn] == unit ? (unit.OriginCol, unit.OriginRow) : (unit.Col, unit.Row);
+        _turn >= 0 && (host._units[_turn] == unit || (unit.LeaderIndex == _turn && PlayerBrowsing(_turn))) ? (unit.OriginCol, unit.OriginRow) : (unit.Col, unit.Row);
 
     // 전장에 있는 사람만 — 퇴장(사건 201)한 사람은 살아 있는 채 좌표가 남아, 그 칸을 누르면 보이지 않는 사람을 골라 걷지 못했다
     // (사용자 보고: Btl 0150 (21,22) 는 WASD 로는 가는데 클릭으로는 안 감).

@@ -517,8 +517,9 @@ internal sealed unsafe partial class GameWindow
         LoadClip(clip.Snd, pcm =>
         {
             if (pcm != null) pcm = Part1TurnCall.Cut(pcm, clip);
-            if (!Muted && pcm != null) _mixer.PlayEffect(pcm, _effectGain, tag);
-            if (BattleScene.Trace) _backgroundTrace.Enqueue($"turn voice {clip.Snd} tag {tag}: {(pcm == null ? "파일 없음" : $"{ClipSeconds(pcm):0.0}초")}");
+            float level = pcm != null ? VoiceLevel.GainFor(pcm) : 1f;   // 대사 음성은 원본 차례 목소리보다 크다 — 크기를 맞춘다(버그 리포트 #187)
+            if (!Muted && pcm != null) _mixer.PlayEffect(pcm, _effectGain * level, tag);
+            if (BattleScene.Trace) _backgroundTrace.Enqueue($"turn voice {clip.Snd} tag {tag}: {(pcm == null ? "파일 없음" : $"{ClipSeconds(pcm):0.0}초")} level {level:0.00}");
         });
     }
 
