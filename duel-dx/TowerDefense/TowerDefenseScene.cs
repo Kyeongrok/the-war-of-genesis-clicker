@@ -1637,7 +1637,8 @@ internal sealed class TowerDefenseScene(GameWindow host)
             host.StrokeRect(x0, y0, w, hgt, 0xFF6078A0);
             for (int i = 0; i < lines.Length; i++) host.UiText(lines[i], x0 + 8, y0 + 4 + i * 16, i == 0 ? head : 0xFFD8DCE8, i == 0 ? 12 : 11);
         }
-        if (_selected != null && card < 0)
+        // 올리기 단추를 짚어 다음 타워 설명이 떠 있는 동안(card ≥ 0)에도 그린다 — 안 그러면 짚는 순간 단추가 사라졌다(td-29)
+        if (_selected != null)
             foreach (var b in Buttons().Where(b => b.Id == "sell" || b.Id.StartsWith("up:", StringComparison.Ordinal)))
                 host.Part1TitleScr.DrawButton(ox + b.X, oy + b.Y, b.W, b.H, b.Label, _hoverButton == b.Id);
     }

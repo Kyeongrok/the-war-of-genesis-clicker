@@ -31,7 +31,7 @@ public static class TowerDefenseRoster
     private static readonly Dictionary<string, int[]> BaseChapters = new()
     {
         ["나이트"] = [2], ["파이크"] = [2], ["어쌔신"] = [1], ["알가지"] = [1], ["조의선인"] = [1], ["솔져"] = [2], ["스파히"] = [1], ["위자드"] = [2], ["아이스 마스터"] = [2],
-        ["살라딘"] = [1, 3], ["버몬트"] = [2], ["크리스티앙"] = [3], ["셰라자드"] = [1], ["어윈 록슬리"] = [2], ["얀 지슈카"] = [1],
+        ["살라딘"] = [1], ["버몬트"] = [2], ["크리스티앙"] = [3], ["셰라자드"] = [1], ["어윈 록슬리"] = [2], ["얀 지슈카"] = [1],
         ["살라딘(2부)"] = [4], ["크리스티앙(2부)"] = [4], ["죠안"] = [4], ["베라모드"] = [5],
     };
 
@@ -86,7 +86,7 @@ public static class TowerDefenseRoster
         T(2, P1 + 544, "CIO", "Beam", 100),
         T(2, P1 + 536, "중장병", "Gun", 120, 1.4),
         H(2, P1 + 31, "죠엘 남작", "Sword", 400, 1.8, "Haste", 0.20),
-        H(2, P1 + 35, "아델라이데 우드빌", "Sword", 450, 1.9, "Power", 0.25, 3),
+        H(2, P1 + 35, "아델라이데 우드빌", "Sword", 450, 1.9, "Power", 0.25),
         H(2, P1 + 39, "제임스 더글라스", "Gun", 450, 1.8, "Range", 0.15),
         H(2, P1 + 44, "모건 르 페이", "GreatSword", 420, 1.8, "Haste", 0.20),
         H(2, P1 + 45, "레이브 올마이", "Gun", 420, 1.8, "Range", 0.20),
@@ -108,6 +108,8 @@ public static class TowerDefenseRoster
         U(P1 + 588, "에이스", "Gun", 150, 1.8),
         U(P1 + 339, "워락", "Magic", 190, 1.8),
         H(3, P1 + 58, "철가면", "GreatSword", 500, 1.9, "Power", 0.30),
+        // 살라딘은 시반 슈미터, 아델라이데는 크림슨에만 두고 죠안을 세운다(td-28). 이름을 다 적어 파트2 「죠안」 타워와 열쇠가 안 겹친다
+        H(3, P1 + 71, "죠안 카트라이트", "Sword", 450, 1.9, "Haste", 0.25),
         H(3, P1 + 37, "아스트럴 스태포트", "Sword", 420, 1.8, "Haste", 0.20),
         H(3, P1 + 78, "카트린느 메디시스", "DualBlade", 420, 1.8, "Haste", 0.20),
         H(3, P1 + 90, "마리아", "Gun", 430, 1.8, "Range", 0.15),
@@ -169,8 +171,8 @@ public static class TowerDefenseRoster
     private static TdTowerEntry U(int chr, string name, string weapon, int cost, double power) =>
         new() { Chr = chr, Name = name, Weapon = weapon, Cost = cost, Power = power, Buildable = false };
 
-    private static TdTowerEntry H(int chapter, int chr, string name, string weapon, int cost, double power, string aura, double auraValue, int also = 0) =>
-        new() { Chr = chr, Name = name, Weapon = weapon, Cost = cost, Power = power, Hero = true, Aura = aura, AuraValue = auraValue, Chapters = also > 0 ? [chapter, also] : [chapter] };
+    private static TdTowerEntry H(int chapter, int chr, string name, string weapon, int cost, double power, string aura, double auraValue) =>
+        new() { Chr = chr, Name = name, Weapon = weapon, Cost = cost, Power = power, Hero = true, Aura = aura, AuraValue = auraValue, Chapters = [chapter] };
 
     private static TdTowerEntry Also(this TdTowerEntry t, int chapter) { t.Chapters.Add(chapter); return t; }
 }
