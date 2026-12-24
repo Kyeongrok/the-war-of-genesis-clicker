@@ -116,6 +116,10 @@ public sealed class TdStageEntry
     public List<int[]> Blocked { get; set; } = [];
     /// <summary>참이면 <see cref="Waypoints"/> 가 보는 네모 안 칸(옛 꼴), 거짓이면 맵 칸.</summary>
     public bool ViewCells { get; set; }
+    /// <summary>참이면 낮은 땅만 쓴다 — 나무 꼭대기처럼 높은 칸과 그 그림에 가려진 칸에는 길도 타워도 못 놓는다(손으로 연 칸은 된다, td-32).</summary>
+    public bool GroundOnly { get; set; }
+    /// <summary>이 파일을 적을 때 게임에 있던 바탕 스테이지 수(<see cref="TowerDefenseBook.BuiltInStages"/>) — 안 적힌 옛 파일은 1.</summary>
+    public int Known { get; set; } = 1;
     public int Bgm { get; set; } = BattleDemoScene.Bgm;
     public int StartGold { get; set; } = 250;
     public int StartLives { get; set; } = 20;
@@ -154,10 +158,17 @@ public static class TowerDefenseBook
         PropertyNameCaseInsensitive = true, NumberHandling = JsonNumberHandling.AllowReadingFromString,
     };
 
+    /// <summary><see cref="DefaultStages"/> 의 수 — 저장된 스테이지(<see cref="TdStageEntry.Known"/>)가 이보다 적게 알면 그 뒤에 더한 것을 붙인다.</summary>
+    public const int BuiltInStages = 2;
+
     public static string StageFileName(int index) => $"{StagePrefix}{index + 1:D2}.json";
 
     public static string ToJson(TdTowersFile file) => JsonSerializer.Serialize(file, Json);
-    public static string ToJson(TdStageEntry stage) => JsonSerializer.Serialize(stage, Json);
+    public static string ToJson(TdStageEntry stage)
+    {
+        stage.Known = BuiltInStages;
+        return JsonSerializer.Serialize(stage, Json);
+    }
 
     /// <summary>towers.json 이 있으면 그것(빠진 갈래는 바탕 값), 없거나 깨졌으면 바탕 값.</summary>
     public static TdTowersFile LoadTowers(GameFiles files)
@@ -197,7 +208,10 @@ public static class TowerDefenseBook
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DirectoryNotFoundException) { }
-        return stages.Count > 0 ? stages : DefaultStages();
+        if (stages.Count == 0) return DefaultStages();
+        // 저장한 뒤에 게임에 새로 들어온 스테이지는 뒤에 붙인다(td-32) — 편집기에서 다시 저장하면 그때부터 지운 것은 지운 대로 남는다.
+        stages.AddRange(DefaultStages().Skip(stages.Max(s => s.Known)).Where(d => stages.All(s => s.Id != d.Id)).ToList());
+        return stages;
     }
 
     /// <summary>쓸 수 있는 스테이지인가 — 맵이 있고, 적 번호가 목록 안이고, 웨이브가 하나는 있다(틀린 묶음은 버린다).</summary>
@@ -286,40 +300,54 @@ public static class TowerDefenseBook
     private static List<TdSpawnEntry> W(params (int Enemy, int Count, double Every)[] groups) =>
         groups.Select(g => new TdSpawnEntry { Enemy = g.Enemy, Count = g.Count, Every = g.Every }).ToList();
 
-    /// <summary>바탕 스테이지 — 지하 미궁(파트1 Btl 0415 의 Obt 86, 「ㄷ」 길), 파트1 병사 10종 · 웨이브 10개(5 · 10 우두머리).</summary>
+    /// <summary>바탕 스테이지 — 더하면 <see cref="BuiltInStages"/> 도 올린다. 첫째는 지하 미궁(파트1 Btl 0415 의 Obt 86, 「ㄷ」 길), 파트1 병사 10종 · 웨이브 10개(5 · 10 우두머리).</summary>
     public static List<TdStageEntry> DefaultStages() =>
     [
         new()
         {
             Id = "part1:0086", Name = "지하 미궁", Map = "part1:0086", ViewCells = true,
             Waypoints = [[0, 6], [1, 1], [15, 1], [15, 6]],
-            Enemies =
-            [
-                E(144, 230, "솔져", 60, 1.30, 6),
-                E(145, 311, "도적", 45, 1.90, 6),
-                E(132, 363, "좀비", 120, 0.80, 8),
-                E(130, 265, "나이트", 160, 1.10, 11, 1, 3),
-                E(153, 231, "파이크", 110, 1.20, 9, 1, 2),
-                E(208, 251, "위자드", 90, 1.20, 10),
-                E(131, 300, "캡틴 스켈톤", 260, 0.95, 16, 2, 4),
-                E(229, 362, "드래군", 220, 1.70, 16, 2, 2),
-                E(136, 255, "리치", 900, 0.70, 80, 5, 4),
-                E(221, 304, "장군", 1600, 0.75, 150, 10, 6),
-            ],
-            Waves =
-            [
-                W((0, 8, 1.1)),
-                W((0, 6, 0.9), (1, 6, 0.7)),
-                W((2, 8, 1.2), (1, 6, 0.6)),
-                W((4, 8, 1.0), (5, 4, 1.4)),
-                W((3, 6, 1.2), (8, 1, 1)),
-                W((1, 14, 0.45), (4, 8, 0.9)),
-                W((3, 8, 1.0), (5, 6, 1.0), (6, 3, 2)),
-                W((7, 10, 0.8), (2, 10, 0.6)),
-                W((6, 6, 1.2), (3, 10, 0.8), (7, 6, 0.8)),
-                W((7, 8, 0.7), (6, 6, 1.0), (9, 1, 1), (8, 2, 3)),
-            ],
+            Enemies = BaseEnemies(), Waves = BaseWaves(),
         },
+        // 파트1 전투 153(Btl 20153) 「탈출」의 숲길 — 원본처럼 동쪽에서 남쪽으로 빠진다(td-32)
+        new()
+        {
+            Id = "part1:0216", Name = "탈출 — 숲길", Map = "part1:0216", GroundOnly = true,
+            CamX = 560, CamY = 352, AreaW = 1240, AreaH = 1184,
+            Open = [[36, 15]],   // 나뭇잎에 가려 길이 끊기는 한 칸
+            Waypoints = [[44, 24], [39, 21], [37, 16], [32, 11], [25, 14], [21, 18], [21, 28], [20, 35], [21, 44]],
+            Enemies = BaseEnemies(), Waves = BaseWaves(),
+        },
+    ];
+
+    /// <summary>바탕 스테이지들이 함께 쓰는 적 — 파트1 병사 10종.</summary>
+    private static List<TdEnemyEntry> BaseEnemies() =>
+    [
+        E(144, 230, "솔져", 60, 1.30, 6),
+        E(145, 311, "도적", 45, 1.90, 6),
+        E(132, 363, "좀비", 120, 0.80, 8),
+        E(130, 265, "나이트", 160, 1.10, 11, 1, 3),
+        E(153, 231, "파이크", 110, 1.20, 9, 1, 2),
+        E(208, 251, "위자드", 90, 1.20, 10),
+        E(131, 300, "캡틴 스켈톤", 260, 0.95, 16, 2, 4),
+        E(229, 362, "드래군", 220, 1.70, 16, 2, 2),
+        E(136, 255, "리치", 900, 0.70, 80, 5, 4),
+        E(221, 304, "장군", 1600, 0.75, 150, 10, 6),
+    ];
+
+    /// <summary>바탕 스테이지들이 함께 쓰는 웨이브 10개.</summary>
+    private static List<List<TdSpawnEntry>> BaseWaves() =>
+    [
+        W((0, 8, 1.1)),
+        W((0, 6, 0.9), (1, 6, 0.7)),
+        W((2, 8, 1.2), (1, 6, 0.6)),
+        W((4, 8, 1.0), (5, 4, 1.4)),
+        W((3, 6, 1.2), (8, 1, 1)),
+        W((1, 14, 0.45), (4, 8, 0.9)),
+        W((3, 8, 1.0), (5, 6, 1.0), (6, 3, 2)),
+        W((7, 10, 0.8), (2, 10, 0.6)),
+        W((6, 6, 1.2), (3, 10, 0.8), (7, 6, 0.8)),
+        W((7, 8, 0.7), (6, 6, 1.0), (9, 1, 1), (8, 2, 3)),
     ];
 
     // ── 길 — 게임과 편집기가 같은 셈을 쓴다 ──
@@ -354,14 +382,14 @@ public static class TowerDefenseBook
 /// <summary>
 /// 싸움터 — 맵, 싸움터 네모, 스테이지가 손으로 연 · 막은 칸(td-10). 걸을 수 있는 칸 · 길 잇기를 게임과 편집기가 같이 쓴다.
 /// </summary>
-public sealed class TdField(ObtMapImage map, (int X, int Y, int W, int H) area, IEnumerable<int[]>? open = null, IEnumerable<int[]>? blocked = null)
+public sealed class TdField(ObtMapImage map, (int X, int Y, int W, int H) area, IEnumerable<int[]>? open = null, IEnumerable<int[]>? blocked = null, bool groundOnly = false)
 {
     public ObtMapImage Map { get; } = map;
     public (int X, int Y, int W, int H) Area { get; } = area;
     private readonly HashSet<(int, int)> _open = [.. (open ?? []).Where(p => p is { Length: 2 }).Select(p => (p[0], p[1]))];
     private readonly HashSet<(int, int)> _blocked = [.. (blocked ?? []).Where(p => p is { Length: 2 }).Select(p => (p[0], p[1]))];
 
-    public static TdField Of(ObtMapImage m, TdStageEntry s) => new(m, TowerDefenseBook.Area(m, s), s.Open, s.Blocked);
+    public static TdField Of(ObtMapImage m, TdStageEntry s) => new(m, TowerDefenseBook.Area(m, s), s.Open, s.Blocked, s.GroundOnly);
 
     /// <summary>그 칸이 싸움터 네모 안에 다 들어오는가.</summary>
     public bool Inside(int col, int row)
@@ -374,7 +402,17 @@ public sealed class TdField(ObtMapImage map, (int X, int Y, int W, int H) area, 
     /// <summary>맵 자료로 걸을 수 있는가(막힘 깃발 1 · 8 없음) — 손으로 연 · 막은 칸이 먼저.</summary>
     public bool Ground(int col, int row) =>
         col >= 0 && row >= 0 && col < Map.Cols && row < Map.Rows
-        && (_blocked.Contains((col, row)) ? false : _open.Contains((col, row)) || (Map.FlagsAt(col, row) & 0x9) == 0);
+        && (_blocked.Contains((col, row)) ? false : _open.Contains((col, row)) || ((Map.FlagsAt(col, row) & 0x9) == 0 && !(groundOnly && HighOrHidden(col, row))));
+
+    /// <summary>높은 칸(두 층 넘게)이거나, 앞(아래 줄)에 선 높은 칸의 그림에 반 넘게 가려진 칸인가.</summary>
+    private bool HighOrHidden(int col, int row)
+    {
+        int h = Map.HeightAt(col, row);
+        if (h > 2) return true;
+        for (int k = 1; k <= 6 && row + k < Map.Rows; k++)
+            if ((Map.HeightAt(col, row + k) - h) * TowerDefenseBook.HeightStep >= k * TowerDefenseBook.CellH - TowerDefenseBook.CellH / 2) return true;
+        return false;
+    }
 
     /// <summary>걸을 수 있고 싸움터 안인 칸 — 길과 타워 자리.</summary>
     public bool Walkable(int col, int row) => Ground(col, row) && Inside(col, row);

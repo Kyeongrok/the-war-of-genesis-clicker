@@ -298,10 +298,13 @@ internal sealed class TowerDefenseScene(GameWindow host)
             return;
         }
         _area = TowerDefenseBook.Area(_img, _map.CamX, _map.CamY, _map.AreaW, _map.AreaH);
-        _field = new TdField(_img, _area, _map.Open, _map.Blocked);
+        _field = new TdField(_img, _area, _map.Open, _map.Blocked, _map.GroundOnly);
         _zoom.Reset(FieldW, ViewH, _area.W, _area.H);
         MoveCamera(_area.X, _area.Y);
         BuildPath();
+        // 싸움터가 커서 첫 화면에 입구가 안 보이면 입구부터 비춘다(td-32)
+        if (_pathOrder.Count > 0 && CellFoot(_pathOrder[0].Col, _pathOrder[0].Row) is var (inX, inY) && (inX > _area.X + FieldW || inY > _area.Y + ViewH))
+            MoveCamera((int)inX - FieldW / 2, (int)inY - ViewH / 2);
     }
 
     /// <summary>칸 가운데(발 자리)의 맵 그림 좌표 — 판의 <c>CellTop</c> 과 같은 셈(그림 맨 윗줄 = 판 OriginY).</summary>
