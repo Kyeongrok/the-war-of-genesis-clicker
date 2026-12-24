@@ -16,11 +16,10 @@ internal static class Part1ItemTip
     private static readonly string[] ElementNames = ["", "화염", "빙한", "전격", "회복", "암흑"];
 
     /// <summary>아이템 갈래(+0x44) 이름 — <see cref="Part1Item.CanEquip"/> 의 갈래 표.</summary>
-    internal static string TypeName(int type) => type switch
+    internal static string TypeName(int type) => Part1Weapon.Of(type)?.Name ?? type switch
     {
-        1 => "단검", 2 => "세검", 3 => "장검", 4 => "곡도", 5 => "대검", 6 => "빔소드", 7 => "활", 8 => "권총", 9 => "소총", 10 => "빔라이플", 11 => "창",
         12 => "써크렛", 13 => "방패", 14 => "갑옷", 15 => "장신구", 16 => "스코프", 17 => "코팅", 18 => "필름", 20 => "회복약", 21 => "귀중품",
-        22 => "필름 장검", 23 => "코팅", 24 => "치료약", 25 => "약", 26 => "옷", _ => "",
+        23 => "코팅", 24 => "치료약", 25 => "약", 26 => "옷", _ => "",
     };
 
     private static readonly string[] OnHit = ["메테오", "라이트닝 볼츠", "썬더스탐", "버써크", "중독", "최면", "상태이상", "혼란", "마비", "암살"];
@@ -71,12 +70,11 @@ internal static class Part1ItemTip
         if (desc.Length > 0 && !desc.StartsWith('-')) lines.Add(desc);
 
         var stats = new List<string>();
-        bool weapon = item.Type is >= 1 and <= 11 or 22 || item.Attack > 0;
-        if (item.Attack > 0) stats.Add($"공격 {item.Attack}");
+        bool weapon = Part1Weapon.Of(item.Type) != null || item.Attack > 0;
+        if (weapon) stats.AddRange(Part1Weapon.PowerTexts(item));
         if (item.Defense > 0) stats.Add($"방어 {item.Defense}");
         if (weapon && item.Accuracy > 0) stats.Add($"명중 {item.Accuracy}");
         if (weapon && item.Critical > 0) stats.Add($"치명 {item.Critical}%");
-        if (weapon && item.Weight > 0) stats.Add($"무게 {item.Weight}");
         if (weapon && item.Element is > 0 and < 6) stats.Add($"{ElementNames[item.Element]} 속성");
         if (weapon && item.ElementPower > 0) stats.Add($"속성 세기 {item.ElementPower}");
 

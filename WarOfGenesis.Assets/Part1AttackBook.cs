@@ -32,17 +32,11 @@ public static class Part1AttackBook
     /// <summary>세기 식 번호의 뜻 — <see cref="Part1Combat.Power"/> · 분석-파트1-전투 9절.</summary>
     public static string FormulaName(int formula) => formula switch
     {
-        0 or 7 => "무기 · STR",
-        1 => "무기 · DEX+SKILL",
-        2 => "무기 · SKILL",
-        3 => "무기 · SKILL+STR",
-        4 => "무기 · DEX+SKILL+STR",
+        _ when Part1Weapon.FormulaText(formula) is { } weapon => (Part1Weapon.IsSecondHand(formula) ? "둘째 무기 · " : "무기 · ") + weapon,
         5 => "마법 피해 · INT²",
         6 => "회복 · INT²",
         8 => "마법 · INT²",
         >= 10 and <= 28 => "상태이상 · INT²",
-        29 or 30 => "둘째 무기 · STR/DEX",
-        31 => "둘째 무기 · SKILL",
         _ => $"식 {formula}",
     };
 

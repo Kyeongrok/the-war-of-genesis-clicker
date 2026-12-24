@@ -544,7 +544,7 @@ public sealed class GameDatabase
                     // 기본 공격 — 인물 칸 9 의 Attack(없으면 무기 갈래의 것). 멀리 닿는 것(사거리 갈래 2 무기 사거리, 또는 값 > 8 — 활 · 총 · 마법사의 라이트닝볼츠)은
                     // 파트2 의 쏘는 기본 공격(work 6, 동작 9 = 파트1 동작 3 원거리)을, 나머지는 살라딘의 베기를 빌린다.
                     var weapon = chr != null && chr.Equipment[0] > 0 ? Part1Item.ById(_part1Items ??= Part1Item.LoadAll(), chr.Equipment[0]) : null;
-                    int basic = chr is { BasicAttackId: > 0 } ? chr.BasicAttackId : Part1Item.BasicAttack(weapon);
+                    int basic = chr is { BasicAttackId: > 0 } ? chr.BasicAttackId : Part1Weapon.BasicAttack(weapon);
                     bool ranged = Part1Attack.ById(_part1Attacks ??= Part1Attack.LoadAll(), basic) is { } ba && (ba.RangeKind is 2 or 4 || ba.RangeValue > 8);
                     made = chr?.ToCharacterData(ranged ? Part1ShootWork : Part1BasicWork, nameId);
                     // 파트1 어빌리티 가운데 이 게임에 기술 파일이 있는 것(assets/data/skills/200NN.json — 썬더스탐 · 헬 스트라이크 · 블리자드 스탐 …)은

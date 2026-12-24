@@ -8,7 +8,7 @@ namespace DuelDx;
 /// <remarks>
 /// 옵시디안 「분석-파트1-전투」 9·10절. 피해 = 세기 ÷ 방어(AC, 마법이면 MR) · ±1/6 흔들기 · 무기 치명 × 2.
 /// 회피는 대상이 어빌리티 77 을 가졌을 때만 굴린다. 능력치는 소울 게이지로 깎는다(<see cref="Part1Combat.Scaled"/> — 파트2 SOUL 을 그 게이지로 쓴다).
-/// 기본 공격(파트2 의 기본 work 를 빌린다)은 무기 갈래의 기본 공격 칸(<see cref="Part1Item.BasicAttack"/> — 칼공격 1 · 활공격 4 · 단발사격 5 …)으로,
+/// 기본 공격(파트2 의 기본 work 를 빌린다)은 무기 갈래의 기본 공격 칸(<see cref="Part1Weapon.BasicAttack"/> — 칼공격 1 · 활공격 4 · 단발사격 5 …)으로,
 /// 파트1 기술(work 20000 + Attack.dat 번호)은 그 칸의 식으로 친다.
 /// </remarks>
 internal sealed class Part1Rules(Func<int, Part1Chr?> load)
@@ -363,7 +363,7 @@ internal sealed class Part1Rules(Func<int, Part1Chr?> load)
     }
 
     /// <summary>기본 공격의 Attack.dat 번호 — 인물 칸 9, 없으면 무기 갈래의 것.</summary>
-    internal static int BasicAttackOf(Part1Fighter f) => f.Chr.BasicAttackId > 0 ? f.Chr.BasicAttackId : Part1Item.BasicAttack(f.Weapon1);
+    internal static int BasicAttackOf(Part1Fighter f) => f.Chr.BasicAttackId > 0 ? f.Chr.BasicAttackId : Part1Weapon.BasicAttack(f.Weapon1);
 
     /// <summary>
     /// 사거리(4분의 1칸) — <c>0x10038ae0</c>: Attack <c>+0x21</c> 갈래 1 RANGE 능력치 + 값 <c>+0x24</c> · 2 무기 <c>+0x68</c> + 보정 206 · 3 값 그대로 · 4 무기 <c>+0x68</c> + 값.
@@ -530,7 +530,7 @@ internal sealed class Part1Rules(Func<int, Part1Chr?> load)
         int powerAdds = !keyHit && attack?.Id == 293 ? 2 : 1;
         if (attack != null) power = (power + (keyHit ? 0 : attack.PowerAdd * attack.PowerAdd * powerAdds)) * (SplitHits ? 1 : Math.Max(1, attack.Hits));
         if (attack != null && SplitHits && SplitShots > 0) power = power * Math.Max(1, attack.Hits) / SplitShots;
-        int element = keyHit ? (enchant > 0 ? enchant : (selector is >= 29 and <= 31 ? fa.Weapon2 : fa.Weapon1)?.Element ?? 0)   // 키 한 타: 0x1003f070 · 0x1003f1b0
+        int element = keyHit ? (enchant > 0 ? enchant : (Part1Weapon.IsSecondHand(selector) ? fa.Weapon2 : fa.Weapon1)?.Element ?? 0)   // 키 한 타: 0x1003f070 · 0x1003f1b0
             : attack is { Element: > 0 } ? attack.Element : enchant > 0 ? enchant : fa.Weapon1?.Element ?? 0;
         bool magic = selector is 5 or 6 or 8 or (>= 10 and <= 24);
         int defense = ft.Stat(magic ? Part1Chr.Mr : Part1Chr.Ac, t.Soul);

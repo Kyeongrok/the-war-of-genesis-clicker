@@ -541,7 +541,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
         {
             if (def.Chr >= Part1Game.ChrBase && Part1Chr.Load(def.Chr - Part1Game.ChrBase) is { } c)
             {
-                int id = c.BasicAttackId > 0 ? c.BasicAttackId : Part1Item.BasicAttack(c.Equipment[0] > 0 ? Part1Item.ById(Part1Tables.Items, c.Equipment[0]) : null);
+                int id = c.BasicAttackId > 0 ? c.BasicAttackId : Part1Weapon.BasicAttack(c.Equipment[0] > 0 ? Part1Item.ById(Part1Tables.Items, c.Equipment[0]) : null);
                 if (Part1Skill.BasicKind(id) is var kind and not Part1Skill.BasicStyle.None)
                 {
                     int part1 = id switch { 1 or 2 or 3 or 4 or 5 => 2, 10 or 362 => 3, 280 => 20, _ => 2 + Part1Skill.BasicLevel(id) };

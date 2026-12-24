@@ -217,10 +217,10 @@ internal sealed class Part1StatusPanel(GameWindow host)
     /// </summary>
     private static readonly Dictionary<string, string> StatTips = new()
     {
-        ["Str"] = "STR — 칼 · 도끼 같은 무기 공격의 세기(무기 공격력 + 10) × STR,$n창 · 활 · 둘째 손 무기 식에도 들어간다$n싸울 때는 SOUL 이 낮을수록 약해진다(SOUL 150 이면 그대로, 0 이면 ⅓)",
-        ["Dex"] = "DEX — 피하기 확률(DEX × 100 ÷ (상대 명중값 + DEX)) · 막기 확률$n총 · 단검 공격의 세기((DEX + SKILL) × 무게)$n싸울 때는 SOUL 이 낮을수록 약해진다(SOUL 150 이면 그대로, 0 이면 ⅓)",
+        ["Str"] = "STR — 칼 · 도끼 같은 무기 공격의 세기(무기 TS + 10) × STR,$n창 · 활 · 둘째 손 무기 식에도 들어간다$n싸울 때는 SOUL 이 낮을수록 약해진다(SOUL 150 이면 그대로, 0 이면 ⅓)",
+        ["Dex"] = "DEX — 피하기 확률(DEX × 100 ÷ (상대 명중값 + DEX)) · 막기 확률$n연속 공격(2연~6연)의 세기((DEX + SKILL) × 무기 SS)$n싸울 때는 SOUL 이 낮을수록 약해진다(SOUL 150 이면 그대로, 0 이면 ⅓)",
         ["Int"] = "INT — 마법 피해 · 회복 · 상태이상 거는 힘(INT²)$n싸울 때는 SOUL 이 낮을수록 약해진다(SOUL 150 이면 그대로, 0 이면 ⅓)",
-        ["Skill"] = "SKILL — 무기 공격의 세기에 들어간다$n(DEX + SKILL) × 무게 · (무게 + 공격력 + 20) × SKILL 같은 식 — 무기마다 식이 다르다$n싸울 때는 SOUL 이 낮을수록 약해진다(SOUL 150 이면 그대로, 0 이면 ⅓)",
+        ["Skill"] = "SKILL — 무기 공격의 세기에 들어간다$n연속 공격 (DEX + SKILL) × 무기 SS · 총 (TS + SS + 20) × SKILL 같은 식 — 기술마다 식이 다르다$n싸울 때는 SOUL 이 낮을수록 약해진다(SOUL 150 이면 그대로, 0 이면 ⅓)",
         ["Luck"] = "LUCK — 상태이상을 버티는 힘(100 − LUCK % 로 걸린다)$n처치할 때 받는 eld(LUCK × 상대 경험치 ÷ 1000)",
         ["Spd"] = "SPD — 이동력(SPD × 2 — 평지 한 칸 4, 높이 한 단 +2)",
         ["Ac"] = "AC — 무기 · 물리 공격을 받을 때의 방어(피해 = 세기 ÷ AC)$n싸울 때는 SOUL 이 낮을수록 약해진다(SOUL 150 이면 그대로, 0 이면 ⅓)",

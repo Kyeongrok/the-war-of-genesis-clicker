@@ -6,15 +6,15 @@ namespace WarOfGenesis.Assets;
 /// 파트1 아이템 <c>Dats\Item.dat</c> 한 칸(파일 204바이트) — 로더 <c>alpha.dll 0x100a7400</c>.
 /// </summary>
 /// <param name="Bonuses">보정 짝 셋(코드, 값) — 코드 0xc8~0xd4 는 능력치·저항(<see cref="Part1Chr.StatSource"/>), 300 대는 특수 효과로 보인다.</param>
-/// <param name="Attack">메모리 <c>+0x54</c> — 피해 세기 식의 ATK.</param>
+/// <param name="Attack">메모리 <c>+0x54</c> — 원본 화면의 「TS」, 단타 쪽 공격력(<see cref="Part1Weapon"/>).</param>
 /// <param name="Defense">메모리 <c>+0x58</c> — 막기에 성공하면 방어에 더한다.</param>
 /// <param name="Accuracy">메모리 <c>+0x60</c> — 명중값(회피·막기 식의 분모, 보정 0xcf 를 더한다).</param>
 /// <param name="Critical">메모리 <c>+0x65</c> — 치명률(%) — 물리 기술이 rand()%100 &lt; 이 값이면 피해 × 2(어쌔신 대거 25).</param>
 /// <param name="Element">메모리 <c>+0x6c</c> — 무기 속성(0 없음).</param>
 /// <param name="ElementPower">메모리 <c>+0x6e</c> — 세기 식의 E(제곱해 더한다).</param>
-/// <param name="Weight">메모리 <c>+0x6f</c> — 세기 식의 W(DEX·SKILL 과 곱한다).</param>
+/// <param name="Ss">메모리 <c>+0x6f</c> — 원본 화면의 「SS」, 연타 쪽 공격력(<see cref="Part1Weapon"/>).</param>
 public sealed record Part1Item(int Id, string Name, string EnglishName, int Price, int Type, (int Code, int Value)[] Bonuses,
-                               int Attack, int Defense, int Accuracy, int Critical, int Element, int ElementPower, int Weight, string Description)
+                               int Attack, int Defense, int Accuracy, int Critical, int Element, int ElementPower, int Ss, string Description)
 {
     public const int Size = 204;
 
@@ -46,19 +46,6 @@ public sealed record Part1Item(int Id, string Name, string EnglishName, int Pric
         308 => 5,
         _ => 0,
     };
-
-    /// <summary>
-    /// 이 무기로 치는 기본 공격(<c>Attack.dat</c> 번호) — 1 칼공격 · 2 창공격 · 3 빔소드공격 · 4 활공격 · 5 단발사격 · 10 빔라이플공격.
-    /// 무기 갈래(+0x44)로 고른다: 6 빔소드 → 3 · 7 활 → 4 · 8 권총 · 9 소총 → 5 · 10 빔라이플 → 10 · 11 창 → 2 · 나머지(칼 · 맨손) → 1.
-    /// 가설 — 원본이 이 짝을 고르는 자리는 못 찾았다(Attack.dat 1~10 의 이름과 사거리 갈래가 갈래별 무기와 맞다).
-    /// </summary>
-    public static int BasicAttack(Part1Item? weapon) => weapon?.Type switch
-    {
-        6 => 3, 7 => 4, 8 or 9 => 5, 10 => 10, 11 => 2, _ => 1,
-    };
-
-    /// <summary>쏘는 기본 공격인가(활 · 총 · 빔라이플) — 파트2 의 원거리 기본 공격 work 를 빌린다.</summary>
-    public static bool ShootsBasic(Part1Item? weapon) => BasicAttack(weapon) is 4 or 5 or 10;
 
     public (int Code, int Attack) ProcAttack()
     {
@@ -93,18 +80,17 @@ public sealed record Part1Item(int Id, string Name, string EnglishName, int Pric
     }
 
     /// <summary>두손 무기(대검 · 활 · 창) — 끼면 둘째 손이 비어야 한다. 고르는 창은 둘째 손을 벗기고 낀다(버그 리포트 #27).</summary>
-    public bool TwoHanded => Type is 5 or 7 or 11;
+    public bool TwoHanded => Part1Weapon.Of(Type) is { TwoHanded: true };
 
     public bool CanEquip(Part1Chr chr, int slot, int[] equipment, IReadOnlyList<Part1Item> items)
     {
         bool Has(params int[] abilities) => abilities.Any(a => chr.EffectiveLevel(a) >= 0);   // 원본도 쓰는 레벨(0x1009e020) — 지금 직업이 다루는 무기만
         int TypeOf(int id) => ById(items, id)?.Type ?? 0;
         int t = Type;
-        bool learned = t switch
+        bool learned = Part1Weapon.Of(t) is { } weapon ? Has(weapon.Mastery) : t switch
         {
             19 or 20 or 21 or 24 or 25 => false,
-            1 => Has(14), 2 => Has(10), 3 => Has(11), 4 => Has(12), 5 => Has(13), 6 => Has(15), 7 => Has(19), 8 => Has(16), 9 => Has(17),
-            10 => Has(18), 11 => Has(20), 12 => Has(21), 13 => Has(14, 10, 11), 14 => Has(22), 16 => Has(17, 16), 18 => Has(11), 22 => Has(11),
+            12 => Has(21), 13 => Has(14, 10, 11), 14 => Has(22), 16 => Has(17, 16), 18 => Has(11),
             23 => Has(10, 14, 11, 13, 12, 20),
             _ => true,
         };
@@ -114,7 +100,7 @@ public sealed record Part1Item(int Id, string Name, string EnglishName, int Pric
         {
             case 0:
                 if (t is not (>= 1 and <= 12 or 22)) return false;
-                return t is not (5 or 7 or 11) || equipment[1] == 0;
+                return !TwoHanded || equipment[1] == 0;
             case 1:
                 if (first is 5 or 7 or 9 or 10 or 11) return false;
                 if (t is 0 or 5 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 14 or 15 or 17 or 22 or 23 or 26) return false;
@@ -159,7 +145,7 @@ public sealed record Part1Item(int Id, string Name, string EnglishName, int Pric
             (int, int)[] bonuses = [.. new[] { (U16(6), S16(8)), (U16(10), S16(12)), (U16(14), S16(16)) }.Where(x => x.Item1 != 0)];
             items.Add(new Part1Item(i + 1, Text(o, 30), Text(o + 30, 30), I32(0), b[p + 4], bonuses,
                                     Attack: I32(18), Defense: I32(22), Accuracy: I32(30), Critical: b[p + 35], Element: b[p + 40],
-                                    ElementPower: b[p + 42], Weight: b[p + 43], Description: Text(p + 44, 100)) { Icon = b[p + 5], Reach = I32(36) });
+                                    ElementPower: b[p + 42], Ss: b[p + 43], Description: Text(p + 44, 100)) { Icon = b[p + 5], Reach = I32(36) });
         }
         return items;
     }
@@ -177,29 +163,16 @@ public static class Part1Combat
     /// <summary>세기 식에 드는 때린 이 값 — 능력치는 어빌리티·장비 보정이 다 들어간 값이다.</summary>
     public readonly record struct Attacker(int Str, int Skill, int Dex, int Int, Part1Item? Weapon1, Part1Item? Weapon2, int Temperature = 80, bool Enchanted = false);
 
-    /// <summary>피해 세기 — 선택자는 <c>Attack.dat +0x42</c>. 32 밖은 0.</summary>
+    /// <summary>피해 세기 — 선택자는 <c>Attack.dat +0x42</c>. 무기로 치는 식(0~4 · 7 · 29~31)은 <see cref="Part1Weapon.Power"/>. 32 밖은 0.</summary>
     public static int Power(int selector, Attacker a)
     {
-        int atk1 = a.Weapon1?.Attack ?? 0, w1 = a.Weapon1?.Weight ?? 0, e1 = Element(a.Weapon1, a.Enchanted);
-        int atk2 = a.Weapon2?.Attack ?? 0, w2 = a.Weapon2?.Weight ?? 0, e2 = a.Weapon2?.ElementPower ?? 0;
-        return selector switch
+        return Part1Weapon.Power(selector, a) ?? selector switch
         {
-            0 or 7 => (atk1 + 10) * a.Str + e1 * e1,
-            1 => (a.Dex + a.Skill) * w1 / 2 + e1 * e1,
-            2 => (w1 + atk1 + 20) * a.Skill / 2 + e1 * e1,
-            3 => w1 * a.Skill / 2 + atk1 * a.Str / 2 + e1 * e1,
-            4 => (a.Dex + a.Skill) * w1 / 3 + atk1 * a.Str / 3 + e1 * e1,
             5 or 6 or 8 or (>= 10 and <= 24) => a.Int * a.Int,
             9 => (a.Temperature - 160) * 20 / 40 + 1,                       // 유닛 +0x4a 온도(0x1003f53f) — 쓰는 곳은 온도 160 넘은 유닛의 제 불 피해뿐(Attack.dat 에 식 9 기술은 없다)
-            29 => (atk2 + 10) * a.Str + e2 * e2,
-            30 => (a.Dex + a.Skill) * w2 / 2 + e2 * e2,
-            31 => (atk2 + w2) * a.Skill / 2,
             _ => 0,
         };
     }
-
-    /// <summary>무기 E — 속성 부여 상태(유닛 +0x249~+0x24b)면 ×120/100(<c>0x1003f000</c>).</summary>
-    private static int Element(Part1Item? weapon, bool enchanted) => weapon is null ? 0 : enchanted ? weapon.ElementPower * 120 / 100 : weapon.ElementPower;
 
     /// <summary>
     /// 회피·막기를 지난 뒤의 피해 — 방어 <paramref name="defense"/>(AC·MR, 방어 자세면 ×1.5 한 값)로 나누고 속성 저항(−10~20)을 ×/10, ±1/6 흔든다.

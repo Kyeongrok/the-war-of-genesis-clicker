@@ -152,11 +152,7 @@ internal static class Part1AbilityTip
         string with = element.Length > 0 ? $"{element} 속성 " : "";
         return formula switch
         {
-            0 or 7 => $"{with}무기 공격 — STR × 무기 공격력",
-            1 => $"{with}무기 공격 — (DEX + SKILL) × 무게",
-            2 => $"{with}무기 공격 — SKILL × (무게 + 공격력)",
-            3 or 4 => $"{with}무기 공격 — STR · SKILL × 무기",
-            29 or 30 or 31 => $"{with}둘째 손 무기 공격",
+            _ when Part1Weapon.FormulaText(formula) is { } weapon => $"{with}{(Part1Weapon.IsSecondHand(formula) ? "둘째 손 " : "")}무기 공격 — {weapon}",
             5 => $"{with}마법 피해 — INT² ÷ MR",
             6 => "회복 — 최대 HP 에 비례",
             8 => "판 위 모두 — 적에게는 마법 피해(INT² ÷ MR), 아군에게는 회복(최대 HP 에 비례)",
