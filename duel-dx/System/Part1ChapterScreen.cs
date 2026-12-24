@@ -486,8 +486,19 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
         {
             Places = [.. chapter.Places.Select((p, i) =>
                 host.Part1.PlaceBattles.TryGetValue($"{chapter.Id}:{i}", out int battle) ? p with { Kind = 0, Target = battle }
-                : host.Part1.PlaceTowns.TryGetValue($"{chapter.Id}:{i}", out int town) ? p with { Kind = 1, Target = town } : p)],
+                : host.Part1.PlaceTowns.TryGetValue($"{chapter.Id}:{i}", out int town) ? p with { Kind = 1, Target = town }
+                : p.IsBattle && WonByEvent(chapter, p.Target) ? p with { Target = -1 } : p)],
         };
+
+    /// <summary>
+    /// 그 장소 전투를 챕터 사건(502)이 이미 열어 이겼나 — 그러면 「진입」으로 싸운 것(<see cref="SettleFight"/>)처럼 장소의 전투를 지운다.
+    /// 챕터 23 버킹엄: 평원에 닿으면 사건 3 이 502 [96] 으로 전투를 여는데 장소에도 같은 전투 96 이 있어, 이긴 뒤 「진입」하면 같은 전투가 또 열렸다(버그 리포트 #191).
+    /// 원본 502(0x100c0580)는 장소를 안 건드린다 — 리메이크가 고친 것. 진행에 적힌 것에서 셈하므로 이미 이긴 세이브도 풀린다.
+    /// </summary>
+    private bool WonByEvent(Part1Chapter chapter, int battle) =>
+        host.Part1.Cleared.Contains(battle) && host.Part1.Fired.TryGetValue(chapter.Id, out var fired)
+        && chapter.Events.Any(e => fired.GetValueOrDefault(e.Index) > 0 && e.Actions.Any(a => a.Code == 502 && a.Args[0] == battle));
+
     private Part1SceneScript? _events;
 
     /// <summary>사건이 전투·필드로 보냈다 — 같은 챕터로 돌아오면 남은 행동을 잇는다.</summary>

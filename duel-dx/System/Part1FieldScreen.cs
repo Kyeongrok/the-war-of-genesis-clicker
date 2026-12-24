@@ -150,7 +150,7 @@ internal sealed unsafe class Part1FieldScreen(GameWindow host, Part1TitleScreen 
     /// <summary>301 이 멈춘 그림 틱(멈추지 않았으면 null) — 300 이 새 모션을 걸면 푼다.</summary>
     private int?[] _frozen = [];
 
-    /// <summary>300 [Obs &lt; 10000, …] 효과 그림 — 층(0 = 인물과 함께 아래부터 · 1 · 2 = 그 위), 자리(인물과 같은 배경 자리), 시작, 길이(틱).</summary>
+    /// <summary>300 [Obs &lt; 10000, …] 효과 그림 — 층(0 → 1 → 2 차례로 그린다, 인물은 거의 층 1), 자리(인물과 같은 배경 자리), 시작, 길이(틱).</summary>
     private sealed record Effect(int Obs, int Motion, int Layer, int X, int Y, double Start, int Length);
     private readonly List<Effect> _effects = [];
 
@@ -543,15 +543,18 @@ internal sealed unsafe class Part1FieldScreen(GameWindow host, Part1TitleScreen 
                 for (int x = 0; x < Math.Min(W, _bgW); x++)
                     host.SetPixel(ox + x, oy + top + y, bg[(camY + y) * _bgW + camX + x] | 0xFF000000);
         // 인물 — 서기(동작 0) · 걷는 중이면 걷기(동작 1) 모션을 방향대로(전투 인물 칸과 같은 방향 번호: 0 위 · 2 아래 · 3 오른쪽 · 그 밖 왼쪽).
-        // 모션 번호 = 동작 × 3 + 방향(ObsMotionTable). 아래쪽에 선 사람을 나중에.
+        // 모션 번호 = 동작 × 3 + 방향(ObsMotionTable).
         int tick = (int)(host._lastTime * GameWindow.TicksPerSecond);
-        // 효과 그림(300 [Obs < 10000]) — 다 돈 것은 지운다. 층 0 은 인물과 함께 발끝(y) 차례로, 층 1 · 2 는 그 위에 차례로(0x100c8120 은 층마다 y 로 줄 세워 그린다).
+        // 효과 그림(300 [Obs < 10000]) — 다 돈 것은 지운다. 인물과 효과 그림을 층 0 → 1 → 2 차례로, 같은 층 안에서만 발끝(y) 차례로 그린다(0x100c8120).
+        // 인물의 층은 인물 칸 낱말 6(0x100c75a2, 자료는 거의 1 · 앞을 가리는 그림이 2) — 층 없이 y 로만 줄 세워, 필드 0007 에서 층 2 가림 그림(634) 뒤에
+        // 숨어 기다려야 할 간수(그림 8)가 처음부터 감옥 밖에 서 있었다(버그 리포트 #192).
         _effects.RemoveAll(e => (host._lastTime - e.Start) * GameWindow.TicksPerSecond >= e.Length);
         void DrawEffect(Effect e) =>
             DrawObs(e.Obs, e.Motion, (int)((host._lastTime - e.Start) * GameWindow.TicksPerSecond), ox + e.X - camX, oy + top + e.Y - camY, loop: false);
-        var people = Enumerable.Range(0, Math.Min(spots.Length, field.Sprites.Count)).Where(i => !_hidden[i]).Select(i => (Y: spots[i].Y, Person: i, Fx: (Effect?)null))
-                               .Concat(_effects.Where(e => e.Layer <= 0).Select(e => (Y: e.Y, Person: -1, Fx: (Effect?)e))).OrderBy(d => d.Y).ToList();
-        foreach (var (_, i, fx) in people)
+        var people = Enumerable.Range(0, Math.Min(spots.Length, field.Sprites.Count)).Where(i => !_hidden[i]).Select(i => (Layer: LayerOf(field.Sprites[i]), Y: spots[i].Y, Person: i, Fx: (Effect?)null))
+                               .Concat(_effects.Select(e => (Layer: Math.Clamp(e.Layer, 0, 2), Y: e.Y, Person: -1, Fx: (Effect?)e)))
+                               .OrderBy(d => d.Layer).ThenBy(d => d.Y).ToList();
+        foreach (var (_, _, i, fx) in people)
         {
             if (fx != null) { DrawEffect(fx); continue; }
             var facing = _facing[i];
@@ -564,8 +567,10 @@ internal sealed unsafe class Part1FieldScreen(GameWindow host, Part1TitleScreen 
             DrawObs(Part1Game.ObsBase + field.Sprites[i].SpriteId, motion, personTick, ox + x - camX, oy + top + y - camY,
                     loop: _motion[i] == null || !_motionOnce[i], mirror: mirror ^ _flip[i]);
         }
-        foreach (var e in _effects.Where(e => e.Layer > 0).OrderBy(e => e.Layer).ThenBy(e => e.Y)) DrawEffect(e);
     }
+
+    /// <summary>필드 인물의 층(0~2) — 인물 칸 낱말 6(<see cref="Part1FieldSprite.Direction"/> 으로 읽어 온 그 칸, 0x100c75a2).</summary>
+    private static int LayerOf(Part1FieldSprite sprite) => Math.Clamp(sprite.Direction, 0, 2);
 
     /// <summary>
     /// 필드 인물 · 효과 그림 한 장 — 그 모션 틱의 섞기 키(종류 3)대로. 파트1 섞기 9 는 더하기(<c>0x1000b8d0</c> 색표 = min(31, 바탕 + 그림)),
