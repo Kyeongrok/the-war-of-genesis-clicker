@@ -1212,7 +1212,7 @@ internal sealed unsafe partial class SystemMenu(GameWindow host)
                 // 항행 시작(911) — 원본 챕터 레코드 +0x190/+0x192(0x1004e2e3/0x1004e2f4). 장면 7(연대표) 저장에는 레코드가 없다(감사 R2).
                 NavStart: !host.EpisodesScr._episodesOpen && host.Mos._navStart is { } nav ? [nav.Chapter, nav.Step, nav.Number] : null,
                 // 항행에서 떠난 자리(챕터 · 단계 · 행성 · 성계) — 전투 세이브를 불러와 이긴 뒤에도 그 행성으로 돌아가게(사용자 보고: 필라이프에서 싸웠는데 리치로 돌아옴).
-                NavAt: host.Mos._mosesNavVisited && host.Mos._mosesChp is { } navChapter ? [navChapter.Id, host.Mos._mosesStep, host.Mos._mosesPlanet, host.Mos._mosesSystem] : null,
+                NavAt: (host.Mos._mosesNavVisited || host.Mos.NavPlaced) && host.Mos._mosesChp is { } navChapter ? [navChapter.Id, host.Mos._mosesStep, host.Mos._mosesPlanet, host.Mos._mosesSystem] : null,
                 // 전투 전 스냅숏·카메라·이벤트 갈래 깃발은 전투 판에서 저장할 때만(챕터·연대표 세이브는 전투가 없다).
                 Entry: battleSave && _entryRoster != null && _restartInventory != null
                     ? new SaveEntry(_restartInventory.ToDictionary(p => p.Key.ToString(), p => p.Value), _restartMoney,
@@ -1354,6 +1354,7 @@ internal sealed unsafe partial class SystemMenu(GameWindow host)
             if (host.EpisodesScr.Episodes().FirstOrDefault(e => e.Chapter == chapterId) is { } savedEp) AssetPack.Reach(savedEp.No / 2);
         }
         // 항행에서 떠난 자리를 되살린다 — 전투가 끝나 모세스로 돌아갈 때 그 행성·성계에 선다(LeaveFinishedBattleNow 가 「다녀온 항행」일 때만 되돌린다).
+        host.Mos._navPlacedFor = null;   // 앞 판에서 다니던 자리를 불러온 판에 물려주지 않게
         if (state.NavAt is [var atChapter, var atStep, var atPlanet, var atSystem] && host.Mos._mosesChp?.Id == atChapter)
             (host.Mos._mosesNavVisited, host.Mos._mosesStep, host.Mos._mosesPlanet, host.Mos._mosesSystem) = (true, atStep, atPlanet, atSystem);
         // 자리를 안 적은 옛 세이브(전투 중 저장·자동 저장) — 그 전투를 여는 장소가 딸린 행성·성계를 챕터 자료에서 찾아 선다. 이어지는 전투(Btl 0135 → 0136)는 장소에 없으므로

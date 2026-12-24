@@ -481,7 +481,7 @@ internal sealed unsafe partial class MosesScene(GameWindow host)
         // 도크 아이콘은 장면을 만들 때(전투·필드에서 돌아올 때마다) 한 번 미끄러져 들어온다 — 화면이 밝아지는 15틱 뒤부터(0x100fe4e4).
         _mosesSceneAt = host._lastTime + MosesFadeTicks / TicksPerSecond;
         _mosesSceneSeed = host.Btl._ailmentRandom.Next();
-        if (chapter != null) { _mosesChp = chapter; _navStart = null; _mosesNavVisited = false; host.Play(562); }   // 챕터 들어오기 안내 음성(3초, 분석-모세스 14절) · 항행 시작은 파일 값부터(0x100f6c80)
+        if (chapter != null) { _mosesChp = chapter; _navStart = null; _mosesNavVisited = false; _navPlacedFor = null; host.Play(562); }   // 챕터 들어오기 안내 음성(3초, 분석-모세스 14절) · 항행 시작은 파일 값부터(0x100f6c80)
         // 챕터마다 주인 파티가 있다(Episode.dat 칸 8) — 연대표를 거치지 않고 열어도(챕터 고르기·시험 훅) 그 파티로 바꾼다.
         if (_mosesChp is { } owner && host.EpisodesScr.Episodes().FirstOrDefault(e => e.Chapter == owner.Id) is { } ep)
         {
@@ -707,6 +707,12 @@ internal sealed unsafe partial class MosesScene(GameWindow host)
         if (no >= 0 && _mosesChp is { } chp) _placesUsed.Add((chp.Id, no));
     }
 
+    /// <summary>지금 항행 자리(단계·행성·항성계)를 놓은 챕터와 그때의 시작 값 — 챕터를 새로 열거나 불러오면 비운다.</summary>
+    internal (int Chapter, (int Chapter, int Step, int Number)? Start)? _navPlacedFor;
+
+    /// <summary>항행 자리가 지금 챕터의 것인가 — 스크립트 911 이 시작 값을 바꿨으면 아니다(새 시작 자리로 간다).</summary>
+    internal bool NavPlaced => _mosesChp is { } chp && Equals(_navPlacedFor, ((int, (int, int, int)?)?)(chp.Id, _navStart));
+
     /// <summary>항행 자리(단계·행성·항성계)를 챕터가 정한 시작 값으로 놓는다 — 스크립트 911 이나 세이브가 정한 값(<c>_navStart</c>)이 있으면 그것.</summary>
     internal void ResetNavToStart()
     {
@@ -721,6 +727,7 @@ internal sealed unsafe partial class MosesScene(GameWindow host)
         _mosesSystem = _mosesStep == 2 ? MosesSystemOfPlanet(_mosesPlanet)
                                        : _mosesChp?.Systems.FirstOrDefault(sy => sy.No == startNo)?.No
                                          ?? _mosesChp?.Systems.FirstOrDefault()?.No ?? 0;
+        _navPlacedFor = _mosesChp is { } chp ? (chp.Id, _navStart) : null;
     }
 
     /// <param name="quiet">항행 진입 소리(564)를 안 낸다 — 모세스를 열 때 저절로 항행으로 들어가는 경우(챕터 안내 음성 562 와 겹친다).</param>
@@ -733,7 +740,9 @@ internal sealed unsafe partial class MosesScene(GameWindow host)
                 // 566(큐 20566)은 항성계 옮기기 끝에만 난다(0x100ff5d7, 감사5 N8) — MosesSwitchSystem.
                 if (!quiet) host.Play(564);
                 _mosesNavVisited = true;
-                ResetNavToStart();
+                // 이 챕터에서 이미 다니던 자리가 있으면 그대로 — 원본도 항성계 칸(+0x2f10)이 비었을 때만 시작 값을 찾는다(0x100feaf4~0x100feb4a).
+                // 전에는 항행을 나갔다 들어올 때마다 챕터 시작 항성계로 돌아갔다(버그 리포트 #189).
+                if (!NavPlaced) ResetNavToStart();
                 break;
             case 1:                                                    // MAIL — 새 편지가 왔으면 나는 소리(0x100fc6e0)
                 if (DeliverMail() > 0) host.Play(571);
