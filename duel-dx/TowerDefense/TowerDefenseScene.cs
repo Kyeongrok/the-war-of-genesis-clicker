@@ -250,6 +250,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
         host.LeaveScene(() =>
         {
             Open = false;
+            host.ResizeViewBoard(TitleBoardCols, TitleBoardRows);   // 넓힌 판(FitBoard)을 640 틀로
             host.StopMusic();
             host.TitleScr.OpenTitle();
         });
@@ -1204,6 +1205,24 @@ internal sealed class TowerDefenseScene(GameWindow host)
 
     // ── 그리기 ──
 
+    /// <summary>열려 있는 동안 판을 창만큼 넓힌다 — 640 틀 판이면 넓은 창의 양옆 검은 곳에 아무것도 못 그린다(td-30).</summary>
+    internal void FitBoard()
+    {
+        if (!Open) return;
+        var (cols, rows) = host.WideBoardSize();
+        host.ResizeViewBoard(cols, rows);   // 같으면 아무 일도 안 한다
+    }
+
+    /// <summary>640 틀 밖을 검게 덮는다 — 판이 넓어져(<see cref="FitBoard"/>) 맵 끝에 걸친 출구 칸이 여백으로 삐져나온다.</summary>
+    private void CoverMargins(int ox, int oy)
+    {
+        int left = host._camX, top = host._camY, right = left + host.ViewWidth, bottom = top + host.ViewHeight, fx = ox + FrameW, fb = oy + TowerDefenseLayout.FrameH;
+        if (ox > left) host.FillRect(left, top, ox - left, bottom - top, 0xFF000000);
+        if (right > fx) host.FillRect(fx, top, right - fx, bottom - top, 0xFF000000);
+        if (oy > top) host.FillRect(ox, top, FrameW, oy - top, 0xFF000000);
+        if (bottom > fb) host.FillRect(ox, fb, FrameW, bottom - fb, 0xFF000000);
+    }
+
     internal void Draw()
     {
         if (!Open) return;
@@ -1225,6 +1244,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
         _tags.Clear();
         _zoom.Render(ox + FieldX, fy, DrawField);
         DrawFieldLabels(ox + FieldX, fy);
+        CoverMargins(ox, oy);
 
         DrawTopBar(ox, oy);
         DrawPanel(ox, oy);
@@ -1624,6 +1644,8 @@ internal sealed class TowerDefenseScene(GameWindow host)
             if (p + h + r > 0) lines = [.. lines, $"오라 · 집중: {(p > 0 ? $"공격 +{p:P0} " : "")}{(h > 0 ? $"속도 +{h:P0} " : "")}{(r > 0 ? $"사거리 +{r:P0}" : "")}"];
         }
         if (lines == null) return;
+        if (_selected != null) DrawTowerButtons(ox, oy);
+        if (DrawInfoBeside(lines, head, ox, oy)) return;
         int w = _hoverSkill >= 0 && _selected != null ? 440 : 300, hgt = 8 + lines.Length * 16, x0 = ox + FieldX + 6, y0 = oy + FieldBottom - hgt - 6;
         // 옆에 두면 맵 칸이 좁아 넓은 상자(어빌리티)가 올리기 · 팔기 단추와 겹친다 — 단추 위로
         if (Layout.Side && _selected is { } up && card < 0 && w > 300) y0 -= 34 + up.Def.Next.Length * 30;
@@ -1637,10 +1659,33 @@ internal sealed class TowerDefenseScene(GameWindow host)
             host.StrokeRect(x0, y0, w, hgt, 0xFF6078A0);
             for (int i = 0; i < lines.Length; i++) host.UiText(lines[i], x0 + 8, y0 + 4 + i * 16, i == 0 ? head : 0xFFD8DCE8, i == 0 ? 12 : 11);
         }
-        // 올리기 단추를 짚어 다음 타워 설명이 떠 있는 동안(card ≥ 0)에도 그린다 — 안 그러면 짚는 순간 단추가 사라졌다(td-29)
-        if (_selected != null)
-            foreach (var b in Buttons().Where(b => b.Id == "sell" || b.Id.StartsWith("up:", StringComparison.Ordinal)))
-                host.Part1TitleScr.DrawButton(ox + b.X, oy + b.Y, b.W, b.H, b.Label, _hoverButton == b.Id);
+    }
+
+    /// <summary>고른 타워의 올리기 · 팔기 — 올리기를 짚어 다음 타워 설명이 떠 있는 동안에도 그린다. 안 그러면 짚는 순간 단추가 사라졌다(td-29).</summary>
+    private void DrawTowerButtons(int ox, int oy)
+    {
+        foreach (var b in Buttons().Where(b => b.Id == "sell" || b.Id.StartsWith("up:", StringComparison.Ordinal)))
+            host.Part1TitleScr.DrawButton(ox + b.X, oy + b.Y, b.W, b.H, b.Label, _hoverButton == b.Id);
+    }
+
+    /// <summary>
+    /// 설명 상자를 화면 왼쪽 바깥 여백에 — 맵을 안 가린다(td-30). 좁은 폭에 맞춰 수치는 한 줄에 하나씩, 긴 글은 줄을 바꾼다.
+    /// 창이 4:3 에 가까워 여백이 모자라면 거짓(전처럼 맵 왼쪽 아래에).
+    /// </summary>
+    private bool DrawInfoBeside(string[] lines, uint head, int ox, int oy)
+    {
+        const int Margin = 6, MinW = 90, MaxW = 200, Line = 16;
+        int w = Math.Min(MaxW, ox - host._camX - 2 * Margin);
+        if (w < MinW) return false;
+        var rows = new List<(string Text, bool Head)>();
+        for (int i = 0; i < lines.Length; i++)
+            foreach (string part in lines[i].Split("  ·  "))
+                foreach (string row in host.Mos.WrapText(part, w - 12, i == 0 ? 12 : 11)) rows.Add((row.Trim(), i == 0));
+        int h = 8 + rows.Count * Line, x = ox - Margin - w, y = oy + TowerDefenseLayout.FrameH - h - Margin;
+        host.FillRect(x, y, w, h, 0xFF101828);
+        host.StrokeRect(x, y, w, h, 0xFF6078A0);
+        for (int i = 0; i < rows.Count; i++) host.UiText(rows[i].Text, x + 6, y + 4 + i * Line, rows[i].Head ? head : 0xFFD8DCE8, rows[i].Head ? 12 : 11);
+        return true;
     }
 
     private static string StatLine(TdTowerDef def, double power, double haste, double range)

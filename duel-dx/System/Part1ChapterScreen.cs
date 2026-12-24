@@ -223,11 +223,7 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
     {
         if (showing)
         {
-            double zoom = host._zoom > 0 ? host._zoom : 1;
-            int w = (int)Math.Ceiling(host._resW / zoom), h = (int)Math.Ceiling(host._resH / zoom);
-            int cols = Math.Max(GameWindow.TitleBoardCols, (w + GameWindow.TileW - 1) / GameWindow.TileW);
-            // 보이는 높이는 판의 70% 까지(ViewHeight) — 그만큼 줄을 넉넉히.
-            int rows = Math.Max(GameWindow.TitleBoardRows, (int)Math.Ceiling((h * 10 / 7.0 - GameWindow.GridTop) / GameWindow.TileH) + 1);
+            var (cols, rows) = host.WideBoardSize();
             if (host.Cols != cols || host.Rows != rows) host.ResizeViewBoard(cols, rows);
             _wideBoard = (cols, rows);
         }

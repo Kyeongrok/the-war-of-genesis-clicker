@@ -586,6 +586,15 @@ internal sealed unsafe partial class GameWindow : IDisposable
         if (_hwnd != IntPtr.Zero) RebuildView(window: false);
     }
 
+    /// <summary>창(해상도 ÷ 배율)을 다 채우는 판의 칸 수 — 640 틀 판보다 작아지지는 않는다.</summary>
+    internal (int Cols, int Rows) WideBoardSize()
+    {
+        double zoom = _zoom > 0 ? _zoom : 1;
+        int w = (int)Math.Ceiling(_resW / zoom), h = (int)Math.Ceiling(_resH / zoom);
+        // 보이는 높이는 판의 70% 까지(ViewHeight) — 그만큼 줄을 넉넉히.
+        return (Math.Max(TitleBoardCols, (w + TileW - 1) / TileW), Math.Max(TitleBoardRows, (int)Math.Ceiling((h * 10 / 7.0 - GridTop) / TileH) + 1));
+    }
+
     /// <summary>보이는 판 크기·배율에 맞춰 셰이더·텍스처·창·스왑체인을 다시 만든다. <paramref name="window"/> 가 거짓이면 셰이더 · 텍스처만(창 크기는 그대로).</summary>
     internal void RebuildView(bool window = true)
     {
@@ -1602,6 +1611,7 @@ internal sealed unsafe partial class GameWindow : IDisposable
     {
         if (PerfLog) _pMark = _perf.Elapsed.TotalMilliseconds;
         _part1TitleScr?.FitBoard();   // 파트1 챕터 지도는 창만큼 넓은 판 — 그리기 전에 판 크기부터
+        _towerDef?.FitBoard();       // 타워 디펜스도 — 맵 왼쪽 여백에 설명을 쓴다(td-30)
         Hi.Begin();
         // 판은 맵 전체 크기지만 화면에 나가는 것은 카메라가 비추는 네모뿐이다 — 그 네모만 지우고 맵도 그만큼만 깐다. 전에는 틀마다 판 전체를 지우고
         // 맵 전체를 베껴, 넓은 맵에서는 보이지도 않는 곳에 한 틀 5ms 를 썼다(사용자 요청 menu-58).
