@@ -994,6 +994,9 @@ internal sealed unsafe partial class GameWindow : IDisposable
                 return IntPtr.Zero;
             case Win32.WM_MOUSEWHEEL when Sys.SystemOpen || Btl.LevelUpOpen || Btl._abilityMenu || Mos._mosesOpen:
                 return IntPtr.Zero;   // 창이 떠 있으면 휠이 뒤의 카메라를 굴리지 않는다
+            case Win32.WM_MOUSEWHEEL when ((long)wParam & 0x0008) != 0 && WheelZoom.Allowed:
+                WheelZoom.Turn((short)(((long)wParam >> 16) & 0xFFFF) / 120);   // Ctrl+휠 — 전투 배율(fa-91)
+                return IntPtr.Zero;
             case Win32.WM_MOUSEWHEEL:
                 // Shift+휠은 좌우로(넓은 맵), 그냥 휠은 위아래로.
                 if (((long)wParam & 0x0004) != 0) Btl.ScrollCameraX(-(short)(((long)wParam >> 16) & 0xFFFF) / 120.0 * TileW * 2);

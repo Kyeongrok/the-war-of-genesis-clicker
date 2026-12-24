@@ -18,6 +18,10 @@ internal sealed unsafe partial class GameWindow
     /// </summary>
     internal bool BattleCovered => Mos._mosesOpen || FieldOpen || TitleScr._titleOpen || RecordsScr._recordsOpen || EpisodesScr._episodesOpen || ChaptersScr._chaptersOpen || _towerDef is { Open: true };
 
+    /// <summary>전투에서 Ctrl + 휠로 배율 바꾸기(fa-91).</summary>
+    private BattleWheelZoom? _wheelZoom;
+    internal BattleWheelZoom WheelZoom => _wheelZoom ??= new BattleWheelZoom(this);
+
     /// <summary>타워 디펜스(td-1) — 타이틀 단추로 연다.</summary>
     internal TowerDefenseScene? _towerDef;
     internal TowerDefenseScene TowerDef => _towerDef ?? LazyInitializer.EnsureInitialized(ref _towerDef, () => new TowerDefenseScene(this));

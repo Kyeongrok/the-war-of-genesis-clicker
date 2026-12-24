@@ -60,7 +60,9 @@ internal sealed unsafe class SettingsScreen(GameWindow host)
                 int zoomTop = Array.FindIndex(ZoomChoices, z => z / 100.0 > host.MaxUsableZoom + 1e-6);
                 if (zoomTop < 0) zoomTop = ZoomChoices.Length - 1;
                 // 전투 배율 — 첫 칸이 「배율과 같게」(기본), 그 뒤는 배율과 같은 값들이고 같은 데서 ▶ 가 멈춘다(사용자 요청 menu-52).
-                int battleZoom = Math.Max(0, Array.IndexOf(BattleZoomChoices, host._battleZoomPercent));
+                // Ctrl+휠(fa-91)로 고른 값은 표에 없을 수 있다 — 바로 밑의 값에 선 것으로 보고, ◀ 는 그 값으로 ▶ 는 그 위로 간다.
+                int battleZoom = Math.Max(0, Array.FindLastIndex(BattleZoomChoices, z => z <= host._battleZoomPercent));
+                bool battleBetween = BattleZoomChoices[battleZoom] != host._battleZoomPercent;
                 int battleTop = Array.FindIndex(BattleZoomChoices, z => z / 100.0 > host.MaxUsableZoom + 1e-6);
                 if (battleTop < 0) battleTop = BattleZoomChoices.Length - 1;
                 int bubble = Math.Max(0, Array.IndexOf(BubbleScaleChoices, host._bubbleScalePercent));
@@ -76,7 +78,7 @@ internal sealed unsafe class SettingsScreen(GameWindow host)
                         Step: d => host.OnMenuCommand(MenuZoomAuto + Math.Clamp(zoom + d, 0, zoomTop)), NoPrev: zoom == 0, NoNext: zoom >= zoomTop),
                     new("전투 배율", host._battleZoomPercent < 0 ? "배율과 같게"
                               : battleReal < host._battleZoomPercent / 100.0 - 1e-6 ? $"{host._battleZoomPercent}% (창에 맞춰 {battleReal * 100:0}%)" : $"{host._battleZoomPercent}%",
-                        Step: d => host.OnMenuCommand(MenuBattleZoom + Math.Clamp(battleZoom + d, 0, battleTop)), NoPrev: battleZoom == 0, NoNext: battleZoom >= battleTop),
+                        Step: d => host.OnMenuCommand(MenuBattleZoom + Math.Clamp(battleZoom + (battleBetween && d < 0 ? 0 : d), 0, battleTop)), NoPrev: battleZoom == 0 && !battleBetween, NoNext: battleZoom >= battleTop),
                     new("전투 말풍선 크기", host._bubbleScalePercent == 100 ? "100% (원본)" : $"{host._bubbleScalePercent}%",
                         Step: d => host.OnMenuCommand(MenuBubbleScale + Math.Clamp(bubble + d, 0, BubbleScaleChoices.Length - 1)),
                         NoPrev: bubble == 0, NoNext: bubble >= BubbleScaleChoices.Length - 1),
