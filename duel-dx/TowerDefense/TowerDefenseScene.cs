@@ -122,6 +122,9 @@ internal sealed class TowerDefenseScene(GameWindow host)
     private int _speed = 1;
     private Phase _phase;
 
+    /// <summary>일시정지(Space, td-31) — 판의 시간만 선다. 짓기 · 올리기 · 팔기 · 맵 굴리기는 그대로 된다.</summary>
+    private bool _paused;
+
     /// <summary>짓기 칸에서 고른 타워(<see cref="TdData.Towers"/> 차례), 판에서 고른 타워, 보는 탭(0 병종 · 1 영웅).</summary>
     private int _pick = -1, _tab, _hoverCard = -1;
     private Tower? _selected;
@@ -237,6 +240,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
         _lastClock = -1;
         _nextWaveIn = -1;
         _speed = 1;
+        _paused = false;
         _phase = Phase.Playing;
         _pick = -1;
         _selected = null;
@@ -622,7 +626,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
         double now = host._lastTime;
         double dt = _lastClock < 0 ? 0 : Math.Clamp(now - _lastClock, 0, 0.1);
         _lastClock = now;
-        if (_phase != Phase.Playing || host.SceneFading) return;
+        if (_phase != Phase.Playing || _paused || host.SceneFading) return;
         for (int i = 0; i < _speed; i++) Step(dt);
     }
 
@@ -1058,9 +1062,10 @@ internal sealed class TowerDefenseScene(GameWindow host)
             for (int i = 0; i < ends.Length; i++) yield return (ends[i].Item1, ends[i].Item2, FrameW / 2 - 165 + i * (w + 6), 250, w, 28);
             yield break;
         }
-        string wave = _wave >= _stage.Waves.Length ? "마지막 웨이브" : _nextWaveIn > 0 ? $"다음 웨이브 {Math.Ceiling(_nextWaveIn)} (Space)" : _wave == 0 ? "웨이브 시작 (Space)" : "웨이브 진행 중";
+        string wave = _wave >= _stage.Waves.Length ? "마지막 웨이브" : _nextWaveIn > 0 ? $"다음 웨이브 {Math.Ceiling(_nextWaveIn)} (N)" : _wave == 0 ? "웨이브 시작 (N)" : "웨이브 진행 중";
         yield return ("editor", "편집기", FrameW - 374, 6, 50, 24);
-        yield return ("wave", wave, FrameW - 320, 6, 158, 24);
+        yield return ("wave", wave, FrameW - 322, 6, 126, 24);
+        yield return ("pause", _paused ? "계속" : "멈춤", FrameW - 194, 6, 36, 24);
         yield return ("speed", $"속도 x{_speed}", FrameW - 156, 6, 72, 24);
         yield return ("leave", "나가기", FrameW - 78, 6, 72, 24);
         var dock = Layout.DockButton;
@@ -1103,7 +1108,8 @@ internal sealed class TowerDefenseScene(GameWindow host)
             case "stages": _phase = Phase.Select; _img = null; return true;
             case "editor": EditorLauncher.Open(host.Toast, "--open=towerdefense"); return true;
             case "leave": Leave(); return true;
-            case "wave": if (_wave < _stage.Waves.Length && (_wave == 0 || _nextWaveIn > 0)) StartWave(); return true;
+            case "wave": CallWave(); return true;
+            case "pause": _paused = !_paused; return true;
             case "speed": _speed = _speed == 1 ? 2 : _speed == 2 ? 3 : 1; return true;
             case "dock": CycleDock(); return true;
             case "sell": if (_selected != null) Sell(_selected); return true;
@@ -1136,6 +1142,14 @@ internal sealed class TowerDefenseScene(GameWindow host)
         return true;
     }
 
+    /// <summary>다음 웨이브를 바로 부른다(N · 웨이브 단추). 멈춰 있었으면 다시 흐르게 한다.</summary>
+    private void CallWave()
+    {
+        if (_phase != Phase.Playing || _wave >= _stage.Waves.Length || (_wave > 0 && _nextWaveIn <= 0)) return;
+        _paused = false;
+        StartWave();
+    }
+
     internal bool OnRightClick()
     {
         if (!Open) return false;
@@ -1166,7 +1180,8 @@ internal sealed class TowerDefenseScene(GameWindow host)
             else if (_pick >= 0 || _selected != null) { _pick = -1; _selected = null; }
             else Leave();
         }
-        else if (key == Win32.VK_SPACE && _phase == Phase.Playing && (_wave == 0 || _nextWaveIn > 0)) StartWave();
+        else if (key == Win32.VK_SPACE) { if (_phase == Phase.Playing) _paused = !_paused; }
+        else if (key == 'N') CallWave();
         else if (key is >= '1' and <= '9')
         {
             int i = key - '1';
@@ -1258,6 +1273,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
         }
         GoldMeter.Draw(_gold, host._lastTime, ox + 8, oy + 9);   // 떨어지는 「-값」이 맵 위로 내려와 맵보다 뒤에 그린다
         if (_phase != Phase.Playing) DrawResult(ox, oy);
+        else if (_paused) Outlined("일시정지 (Space)", ox + FieldX + FieldW / 2 - 60, oy + Top + 10, Gold, 16);
         if (_loading is { IsCompleted: false }) Outlined($"인물 그림을 불러오는 중… {_loaded}/{_toLoad}", ox + FieldX + 8, oy + FieldBottom - 22, Dim, 11);
         host.DrawToast();
     }
