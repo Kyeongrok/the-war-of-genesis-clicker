@@ -22,6 +22,10 @@ internal sealed unsafe partial class GameWindow
     private BattleWheelZoom? _wheelZoom;
     internal BattleWheelZoom WheelZoom => _wheelZoom ??= new BattleWheelZoom(this);
 
+    /// <summary>상태이상이 풀린 부하를 제 군단으로 돌려보내기(fg-172).</summary>
+    private LegionReturn? _legionReturn;
+    internal LegionReturn LegionBack => _legionReturn ??= new LegionReturn(this);
+
     /// <summary>타워 디펜스(td-1) — 타이틀 단추로 연다.</summary>
     internal TowerDefenseScene? _towerDef;
     internal TowerDefenseScene TowerDef => _towerDef ?? LazyInitializer.EnsureInitialized(ref _towerDef, () => new TowerDefenseScene(this));

@@ -92,6 +92,10 @@ internal sealed class UnitState(DemoUnit unit)
     /// <summary>마비·빙결·이동 불가로 군단에서 떨어진 부하(Legion.cs DetachFollower) — 대장의 레코드 번호로 사건 대상에 잡히거나 파티에 들어가지 않게.</summary>
     public bool Detached { get; set; }
 
+    /// <summary>떨어진 부하가 풀리면 돌아갈 대장과 진형 칸(LegionReturn). 없으면 null.</summary>
+    public UnitState? HomeLeader { get; set; }
+    public int HomeSlot { get; set; } = -1;
+
     /// <summary>군단 부하로 판에 선 유닛 — 대장을 물려받아도 파티(_party)에는 안 들어간다(절반 레벨·옛 능력치가 다음 전투로 새지 않게).</summary>
     public bool WasFollower { get; set; }
 

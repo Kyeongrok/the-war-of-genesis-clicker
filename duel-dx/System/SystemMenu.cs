@@ -825,8 +825,9 @@ internal sealed unsafe partial class SystemMenu(GameWindow host)
                                    int? OriginCol = null, int? OriginRow = null, bool? Detached = null,
                                    int? StartCol = null, int? StartRow = null, int[]? StatusBy = null, int? StartFacing = null,
                                    int? P1Heat = null, int[]? P1Ailments = null, int[]? P1Buffs = null, int? P1Enchant = null, int? P1Stance = null,
-                                   int? P1ExtraTurns = null);
+                                   int? P1ExtraTurns = null, int? HomeLeader = null, int? HomeSlot = null);
 
+    // HomeLeader·HomeSlot = 떨어진 부하(Detached)가 풀리면 돌아갈 대장의 자리 번호와 진형 칸(LegionReturn). 없으면 옛 세이브라 판의 대장으로 짐작한다.
     // P1 칸 = 파트1 전투 유닛 상태 — 원본 유닛 기록(읽기 0x100340b0)이 온도 +0x4a(바탕 0x10099980)와 상태 바이트 +0x246~+0x25c 를 싣는다.
     // P1Heat 온도, P1Ailments 동결 1 · 쇼크 2 · 최면 14 · 컨디션이상 15 · 혼란 16, P1Buffs (세기 식 · 남은 길이) 짝(집중 1022 · 아이스 실드 14 …),
     // P1Enchant 속성 부여 1~3, P1Stance 자세 76~80. 없으면(옛 세이브 · 파트2) 예전처럼 80 · 모두 풀린 채.
@@ -1159,7 +1160,8 @@ internal sealed unsafe partial class SystemMenu(GameWindow host)
                     u.LastHitBy is { } hitter ? Array.IndexOf(host._units, hitter) : -1,
                     u.LeaderIndex, u.FormationSlot, u.LegionId, u.LegionPowerPercent, u.OriginCol, u.OriginRow, u.Detached ? true : null,
                     u.StartCol, u.StartRow, [.. u.StatusSource.Select(src => src is { } by ? Array.IndexOf(host._units, by) : -1)],
-                    (int)u.StartFacing)).Select((s, i) => WithPart1(s, host._units[i], battleSave))],
+                    (int)u.StartFacing, HomeLeader: u.Detached ? u.HomeLeader is { } home ? Array.IndexOf(host._units, home) : -1 : null,
+                    HomeSlot: u.Detached ? u.HomeSlot : null)).Select((s, i) => WithPart1(s, host._units[i], battleSave))],
                 host.StatusScr._inventory.ToDictionary(p => p.Key.ToString(), p => p.Value),
                 // 챕터 안이면 장면 갈래 4(챕터)·챕터 제목으로 적고, 불러올 때 그 챕터로 돌아간다(원본 세이브 머리와 같다).
                 // 모세스 주 화면뿐 아니라 <b>필드·연대표</b>도 챕터 안이다 — 거기서 저장하면 마지막 전투 이름이 적혀
@@ -1487,6 +1489,7 @@ internal sealed unsafe partial class SystemMenu(GameWindow host)
                 (u.BonusDex, u.BonusPsy, u.BonusDep, u.BonusMaxTp, u.BonusMaxSoul, u.BonusMaxHp) = (dex, psy, dep, maxTp, maxSoul, maxHp);
         }
         // 자리 번호로 적힌 것들은 모두 짝지은 뒤에 — 마지막 때린 자(+0xfc, 조건 301)와 군단 물려받기(+0x4ea~, Legion.cs PromoteFollower).
+        var built = restored.ToDictionary(r => r.Unit, r => (Leader: r.Unit.LeaderIndex >= 0 && r.Unit.LeaderIndex < host._units.Length ? host._units[r.Unit.LeaderIndex] : null, r.Unit.FormationSlot));
         foreach (var (u, s) in restored)
         {
             u.LastHitBy = Mapped(s.LastHitBy) is >= 0 and var hit ? host._units[hit] : null;
@@ -1498,6 +1501,12 @@ internal sealed unsafe partial class SystemMenu(GameWindow host)
             if (s.FormationSlot is { } slot) u.FormationSlot = slot;
             if (s.LegionId is { } legion) u.LegionId = legion;
             if (s.LegionPower is { } power) u.LegionPowerPercent = power;
+        }
+        foreach (var (u, s) in restored)
+        {
+            (u.HomeLeader, u.HomeSlot) = (null, s.HomeSlot ?? -1);
+            if (s.HomeLeader is { } home) u.HomeLeader = Mapped(home) is >= 0 and var at ? host._units[at] : null;
+            else host.LegionBack.Infer(u, built[u].Leader, built[u].FormationSlot);
         }
         // 최대치는 군단 대장·보정을 다 놓은 뒤에 센다 — 먼저 세면 HP 가 틀린 최대치로 잘린다.
         // 적 최대 HP 는 저장할 때의 난이도로 먼저 센다 — 지금 난이도로 세면 더 쉬운 쪽에서 불러올 때 HP 가 잘렸다. 그 뒤 지금 난이도로 옮긴다(menu-127).

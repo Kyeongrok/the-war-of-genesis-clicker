@@ -927,11 +927,12 @@ internal sealed unsafe partial class BattleScene
     /// <summary>
     /// 부하가 마비·빙결·이동 불가(5·6·25)에 걸리면 군단에서 떨어진다(<c>0x10072fd0(대장, 부하)</c>, ba-20 C2) — 대장 연결이 끊기고
     /// 편 4 면 편 3(동맹 AI)이 되며 HP 를 제 최대치에서 자른다. 대장 부하 수가 줄어 군단기가 꺼질 수 있다.
-    /// 떨어진 뒤 혼자 움직이는지는 가설(차례 고르기가 대장 없는 유닛을 받으므로 그렇게 둔다).
+    /// 원본은 여기까지고, 다 풀리면 군단으로 돌아오는 것은 사용자 요청이다(<see cref="LegionReturn"/>).
     /// </summary>
     internal void DetachFollower(UnitState u)
     {
         if (u.LeaderIndex < 0) return;
+        host.LegionBack.Remember(u);   // 풀리면 돌아온다(fg-172)
         u.LeaderIndex = -1;
         u.FormationSlot = -1;
         u.Detached = true;
@@ -966,6 +967,7 @@ internal sealed unsafe partial class BattleScene
             foreach (var f in followers) { f.Side = 3; f.Awake = true; }
         var newLeader = followers[0];
         int newIndex = Array.IndexOf(host._units, newLeader);
+        host.LegionBack.LeaderChanged(host._units[leaderIndex], newLeader);
         newLeader.LeaderIndex = -1;
         newLeader.FormationSlot = -1;
         newLeader.LegionId = host._units[leaderIndex].LegionId;

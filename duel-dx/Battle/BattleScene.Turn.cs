@@ -335,6 +335,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
             return;
         }
         if (StepAilmentTicks()) return;          // 매 턴 피해 — 유닛마다 카메라가 선 뒤(감사4 C17)
+        host.LegionBack.Sweep();                 // 마비 · 빙결 · 이동 불가가 풀린 부하는 차례를 받기 앞서 군단으로(fg-172)
 
         // 불러온 판은 저장했던 인물의 차례로 곧장 돌아간다 — 원본도 판을 읽은 뒤 Active 유닛(+0x4cf4)의 상태 22 로 선다
         // (0x100619c0, 분석-시스템메뉴 2.4b). 틱을 흘려 다시 고르면 같은 틱에 TP 가 찬 앞 번호 적이 먼저 움직였다.
