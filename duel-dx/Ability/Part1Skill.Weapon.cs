@@ -220,9 +220,9 @@ internal sealed partial class Part1Skill
         var (dc, dr) = dir switch { 0 => (0, -1), 1 => (-1, 0), 3 => (1, 0), _ => (0, 1) };
         // 160px 를 빠르기 25 × 0.85 로 — 틱마다 간 거리(px).
         var flight = Move((0, 0), (160, 0), 25, 0.85).Select(p => p.X).ToList();
-        // 다음 칸이 차거나 막히면 거기서 멈춘다 — 판 칸(40px) 단위로 미리 센다.
+        // 다음 칸이 차거나 막히거나 걸어서 못 오르내릴 높이면 거기서 멈춘다 — 판 칸(40px) 단위로 미리 센다.
         int moved = 0;
-        for (int col = victim.Col, row = victim.Row; moved < 4 && host.Btl.CanStand(col + dc, row + dr, victim); col += dc, row += dr) moved++;
+        for (int col = victim.Col, row = victim.Row; moved < 4 && host.Btl.CanBePushed(col, row, col + dc, row + dr, victim); col += dc, row += dr) moved++;
         double reach = moved * 40.0;
         var steps = new List<double>();
         foreach (double d in flight)

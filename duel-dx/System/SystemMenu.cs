@@ -1229,7 +1229,8 @@ internal sealed unsafe partial class SystemMenu(GameWindow host)
                 Part1Ambient: battleSave && host._scene.IsPart1 ? host.Btl.Part1Objects.SavedAmbient : null,
                 Part1Lingering: battleSave && host._scene.IsPart1 ? host.Btl.Part1Objects.SaveLingering() : null,
                 Part1Energy: battleSave && host._scene.IsPart1 ? host.Btl.Part1Fields.Save() : null,
-                SceneTitle: host._scene.IsPart1 ? host._scene.Title : null,
+                // 전투 판에서 저장할 때만 — 파트1 전투를 하고 파트2 챕터로 넘어오면 앞 전투가 아직 _scene 에 남아 파트2 세이브에 그 이름이 적혔다(버그 리포트 #195).
+                SceneTitle: battleSave && host._scene.IsPart1 ? host._scene.Title : null,
                 Part1Riders: battleSave && host._scene.IsPart1 ? host.Btl.SaveRiders() : null,
                 Part1LostMounts: battleSave && host._scene.IsPart1 ? [.. host.Btl._part1LostMounts] : null,
                 ChapterResume: host.Fld._chapterResume is var (rc, re, rp) ? [rc, re, rp] : null,

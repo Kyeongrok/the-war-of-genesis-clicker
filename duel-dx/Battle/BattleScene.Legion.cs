@@ -465,6 +465,15 @@ internal sealed unsafe partial class BattleScene
     }
 
     /// <summary>
+    /// (<paramref name="col"/>, <paramref name="row"/>) 에서 옆 칸으로 밀려 갈 수 있나 — 설 수 있는 칸이고, 걷기와 같이 높이 차가 2 이하라야 한다(나는 유닛은 높이를 안 본다).
+    /// 파트1 맵의 벽은 막힘 비트 없이 높이만 다른 것이 많아(Obt 0116 과학마법연구소 — 통로 0 · 벽 10) <see cref="CanStand"/> 만으로는
+    /// 비에 맞은 이가 벽 위로 밀려 올라갔다(버그 리포트 #194).
+    /// </summary>
+    internal bool CanBePushed(int col, int row, int toCol, int toRow, UnitState who) =>
+        CanStand(toCol, toRow, who)
+        && (Part1Flyer(who) != null || Math.Abs(WalkHeightAt(toCol, toRow) - WalkHeightAt(col, row)) <= 2);
+
+    /// <summary>
     /// 대장이 움직인 뒤 — 부하들의 새 진형 목표 칸을 정한다(실제로 걷는 건 <see cref="TryAdvanceFollower"/>).
     /// </summary>
     internal void AssignFormationTargets(int leaderIndex)
