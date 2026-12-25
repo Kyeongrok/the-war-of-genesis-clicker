@@ -60,9 +60,13 @@ public sealed record Part1Battle(int Id, int ObtId, int StartX, int StartY, int 
     /// <summary>파트1 폴더에서 그 판을 읽는다 — 폴더가 없거나 파일이 없으면 null.</summary>
     public static Part1Battle? Load(int id)
     {
-        var battle = Parse(id, Part1Game.Read("Btls", $"{id:D4}.btl"));
+        if (Part1Game.Root is null) return null;
+        // 배치 · 사건은 게임에 실린 것을 쓴다(원본 판마다 적이 달랐다 — Part1RuleData). 대사는 사용자의 폴더에서.
+        byte[]? dialogue = Part1Game.Read("Btls", $"{id:D4}.dlg");
+        var battle = Part1RuleData.Choose(Parse(id, Part1RuleData.Read("Btls", $"{id:D4}.btl")), Parse(id, Part1Game.Read("Btls", $"{id:D4}.btl")),
+                                          Part1RuleData.SameDialogue($"{id:D4}.dlg", dialogue));
         // 원본에 없는 덧대사(사용자 요청)는 원본 줄을 읽은 뒤에 붙인다.
-        return battle is null ? null : Part1BattleAdditions.Apply(battle with { Lines = ParseDialogue(Part1Game.Read("Btls", $"{id:D4}.dlg")) });
+        return battle is null ? null : Part1BattleAdditions.Apply(battle with { Lines = ParseDialogue(dialogue) });
     }
 
     public static Part1Battle? Parse(int id, byte[]? b)

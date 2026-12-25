@@ -3,6 +3,7 @@ bin/
 obj/
 
 # 원본 게임의 자료(그림·소리·자료 표)는 저장소에 싣지 않는다 — 배포하면 안 되는 것이라, 게임이 사용자의 원본 게임 폴더에서 읽는다
+# 예외: 파트1 능력치 · 전투 배치(WarOfGenesis.Assets/Part1RuleData.zip)는 원본 판마다 달라 게임에 싣는다(사용자 결정).
 # (WarOfGenesis.Assets/OriginalAssets.cs). 개발 기계의 assets 에는 그대로 놓아 두고, 우리 것(JSON · 꺼낼 목록 · 아이콘)만 올린다.
 /assets/**
 !/assets/**/

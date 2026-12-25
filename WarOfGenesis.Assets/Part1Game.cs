@@ -193,6 +193,8 @@ public static class Part1Game
     public static byte[]? Read(string folder, string name)
     {
         if (Root is not { } root) return null;
+        // 인물 · 능력치 표는 게임에 실린 것이 먼저다 — 원본 판마다 달라 난이도가 갈렸다(Part1RuleData, 버그 리포트 #193). 전투(.btl)는 대사와 맞춰 Part1Battle.Load 가 고른다.
+        if (folder is "Chars" or "Dats" && Part1RuleData.Read(folder, name) is { } ours) return ours;
         string loose = Path.Combine(root, folder, name);
         try
         {
@@ -262,6 +264,7 @@ public static class Part1Game
                 foreach (string f in Directory.EnumerateFiles(folder, "*.chr")) names.Add(Path.GetFileName(f));
                 foreach (string name in ReadIndex(Path.Combine(folder, "Chars.idx")).Keys)
                     if (name.EndsWith(".chr", StringComparison.OrdinalIgnoreCase)) names.Add(name);
+                names.UnionWith(Part1RuleData.Names("Chars"));
                 foreach (string name in names)
                     if (Read("Chars", name) is { Length: >= 0x3c } b && BitConverter.ToUInt16(b, 0x3a) is > 0 and var sprite) set.Add(sprite);
             }

@@ -9,4 +9,9 @@
              순수 로직뿐이다 — Windows API·UI 에 안 매여 있어 net10.0(플랫폼 무관)으로 둔다. -->
     </PropertyGroup>
 
+    <ItemGroup>
+        <!-- 파트1 능력치 · 전투 배치(Part1RuleData.cs) — 원본 판마다 달라 게임에 싣는다. tools/make_part1_rules.py 가 만든다. -->
+        <EmbeddedResource Include="Part1RuleData.zip" LogicalName="Part1RuleData.zip" />
+    </ItemGroup>
+
 </Project>
