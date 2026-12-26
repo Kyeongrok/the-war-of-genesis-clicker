@@ -53,6 +53,17 @@ internal sealed unsafe class TitleScreen(GameWindow host)
         return bx >= ox + x && bx < ox + x + w && by >= oy + y && by < oy + y + h;
     }
 
+    /// <summary>「창토체스」 단추(사용자 요청 ct-1, 원본에 없다) — 타워 디펜스 단추 바로 위.</summary>
+    internal static readonly (int X, int Y, int W, int H) ChessButton = (474, 378, 150, 26);
+    internal bool _chessHover;
+
+    internal bool ChessButtonAt(int bx, int by)
+    {
+        var (ox, oy) = host.Mos.MosesOrigin();
+        var (x, y, w, h) = ChessButton;
+        return bx >= ox + x && bx < ox + x + w && by >= oy + y && by < oy + y + h;
+    }
+
     internal bool BugButtonAt(int bx, int by)
     {
         var (ox, oy) = host.Mos.MosesOrigin();
@@ -251,6 +262,7 @@ internal sealed unsafe class TitleScreen(GameWindow host)
         if (host.Part1TitleScr.OnClick(bx, by)) return true;
         if (host.Part1TitleScr.EntryAt(bx, by)) { host.Part1TitleScr.PressEntry(); return true; }
         if (BugButtonAt(bx, by)) { _bugHover = false; host.Bugs.Open(); return true; }
+        if (ChessButtonAt(bx, by)) { _chessHover = false; host.LeaveScene(() => host.Chess.Start()); return true; }
         if (TdButtonAt(bx, by)) { _tdHover = false; host.LeaveScene(() => host.TowerDef.Start(-1)); return true; }
         PressTitleButton(TitleButtonAt(bx, by));
         return true;
@@ -344,6 +356,7 @@ internal sealed unsafe class TitleScreen(GameWindow host)
         _titleHover = host.Part1TitleScr._open ? -1 : TitleButtonAt(bx, by);
         _bugHover = !host.Part1TitleScr._open && BugButtonAt(bx, by);
         _tdHover = !host.Part1TitleScr._open && TdButtonAt(bx, by);
+        _chessHover = !host.Part1TitleScr._open && ChessButtonAt(bx, by);
     }
 
     internal void DrawTitle()
@@ -401,6 +414,8 @@ internal sealed unsafe class TitleScreen(GameWindow host)
         host.Part1TitleScr.DrawButton(ox + bugX, oy + bugY, bugW, bugH, "버그 리포트", _bugHover);
         var (tdX, tdY, tdW, tdH) = TdButton;
         host.Part1TitleScr.DrawButton(ox + tdX, oy + tdY, tdW, tdH, "타워 디펜스(개발중)", _tdHover);
+        var (chX, chY, chW, chH) = ChessButton;
+        host.Part1TitleScr.DrawButton(ox + chX, oy + chY, chW, chH, "창토체스(개발중)", _chessHover);
         DrawFanNotice(270, 250);   // 배경의 원본 저작권 글(x 270, y 232~246) 바로 밑
         host.Sys.DrawSystem();     // CONTINUE 가 연 슬롯 창
         host.DrawToast();

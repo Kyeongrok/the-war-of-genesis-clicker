@@ -989,6 +989,8 @@ internal sealed unsafe partial class GameWindow : IDisposable
             case Win32.WM_MOUSEWHEEL when Btl._abilityMenu && !Sys.SystemOpen:
                 Btl.ScrollAbilityMenu(-(short)(((long)wParam >> 16) & 0xFFFF) / 120);   // 어빌리티 목록은 8줄 창 — 휠로 굴린다(ba-20 G12)
                 return IntPtr.Zero;
+            case Win32.WM_MOUSEWHEEL when _chess is { Open: true }:
+                return IntPtr.Zero;   // 창토체스는 휠을 안 쓴다 — 뒤의 카메라를 굴리지 않는다
             case Win32.WM_MOUSEWHEEL when _towerDef is { Open: true }:
                 _towerDef.OnWheel((short)(((long)wParam >> 16) & 0xFFFF) / 120);   // 맵을 키우고 줄인다(td-21)
                 return IntPtr.Zero;
@@ -1035,6 +1037,7 @@ internal sealed unsafe partial class GameWindow : IDisposable
             }
             case Win32.WM_LBUTTONUP:
                 TuningScr.OnTuningMouseUp();   // 모드 창 스크롤 막대 끌기 끝(menu-131)
+                _chess?.OnRelease();           // 창토체스: 끌어다 놓기(ct-1)
                 SlotsScr.EndSlotDrag();        // 슬롯 창 스크롤 막대 끌기 끝(버그 리포트 #180)
                 if (DragScroll.OnUp() is var (ux, uy)) OnClick(ux, uy);   // 끌지 않았으면 누른 자리의 클릭
                 return IntPtr.Zero;
@@ -1070,6 +1073,7 @@ internal sealed unsafe partial class GameWindow : IDisposable
                 Btl.UpdateAimHover(bx, by);
                 TitleScr.UpdateTitleHover(bx, by);
                 _towerDef?.UpdateHover(bx, by);
+                _chess?.UpdateHover(bx, by);
                 RecordsScr.UpdateRecordsHover(bx, by);
                 Fld.UpdateFieldHover(bx, by);
                 if (Part1PickOpen) Part1TitleScr.Chapter._hover = Part1ChapterScreen.PickHit + Part1TitleScr.Chapter.PickAt(bx, by);   // 전투 안 레벨업 창도 짚은 줄을 파랗게
@@ -1080,6 +1084,7 @@ internal sealed unsafe partial class GameWindow : IDisposable
                 else if (msg == Win32.WM_RBUTTONDOWN && CharEditScr._open) CharEditScr.OnRightDown(bx, by);   // 에디터가 떠 있으면 뒤의 판은 오른쪽 단추를 안 받는다
                 else if (msg == Win32.WM_RBUTTONDOWN && Part1TitleScr._open && Part1TitleScr.Town._open && Part1TitleScr.Town.OnRightDown(bx, by)) { }   // 파트1 마을: 얼굴로 연 상태 패널
                 else if (msg == Win32.WM_RBUTTONDOWN && Part1TitleScr._open && Part1TitleScr.Chapter._open) Part1TitleScr.Chapter.OnRightClick();   // 파트1 지도: 창 · 이동 고르기 닫기, 없으면 메뉴
+                else if (msg == Win32.WM_RBUTTONDOWN && _chess?.OnRightClick() == true) { }   // 창토체스: 집은 것 놓기
                 else if (msg == Win32.WM_RBUTTONDOWN && _towerDef?.OnRightClick() == true) { }   // 타워 디펜스: 고른 것 풀기
                 else if (msg == Win32.WM_RBUTTONDOWN) Btl.OnRightClick(bx, by);
                 else Btl.OnRingMouseMove(bx, by);
@@ -1121,7 +1126,7 @@ internal sealed unsafe partial class GameWindow : IDisposable
         if (_afterFadeOut != null) return;     // 장면을 떠나는 페이드 동안은 입력을 안 받는다
         // 타워 디펜스(td-1) — 대사보다 먼저 받는다. 뒤에서 도는 타이틀 배경 전투의 대사가 Space · WASD 를 먹어 웨이브가 안 불렸다.
         // 그 위에 연 창(설정 · 알림 · 동의 · 단축키)은 그대로 제 키를 받는다.
-        if (!NotesScr.Open && !ConsentScr.Open && !SettingsScr._open && !_keysOpen && _towerDef?.OnKey(key) == true) return;
+        if (!NotesScr.Open && !ConsentScr.Open && !SettingsScr._open && !_keysOpen && (_towerDef?.OnKey(key) == true || _chess?.OnKey(key) == true)) return;
         if (key == Win32.VK_ESCAPE && Tlk.SkipScene()) return;
         if (Tlk.OnTalkInput(skipAll: key == Win32.VK_ESCAPE)) return;
         if ((key == Win32.VK_RETURN || key == Win32.VK_SPACE) && Btl.OnPart1NarrationClick()) return;   // 파트1 전투 해설 상자(202)
@@ -1304,6 +1309,7 @@ internal sealed unsafe partial class GameWindow : IDisposable
         if (Btl.OnChestListClick(bx, by)) return;      // 상자 목록의 접기 단추
         if (_afterFadeOut != null) return;     // 장면을 떠나는 페이드 동안은 입력을 안 받는다
         if (SceneFading && !Mos._mosesOpen && !FieldOpen && !TitleScr._titleOpen) return;   // 전투 시작·끝 페이드 동안은 입력을 안 받는다
+        if (_chess?.OnClick(bx, by) == true) return;      // 창토체스(ct-1)
         if (_towerDef?.OnClick(bx, by) == true) return;   // 타워 디펜스(td-1)
         if (Btl.LevelUpOpen) { Btl.CloseLevelUp(); return; }
         if (TrySkipEnemyAction()) return;      // 적이 행동하는 동안의 클릭 = 그 행동 건너뛰기(모드)
@@ -1389,6 +1395,7 @@ internal sealed unsafe partial class GameWindow : IDisposable
             _openHooksPending = false;
             TitleScr.OpenTitleIfAsked();
             if (Environment.GetEnvironmentVariable("DUELDX_TD") is { Length: > 0 }) TowerDef.OpenIfAsked();   // 화면 밖 시험: 타워 디펜스를 바로
+            if (Environment.GetEnvironmentVariable("DUELDX_CHESS") is { Length: > 0 }) Chess.OpenIfAsked();   // 화면 밖 시험: 창토체스를 바로
             Mos.OpenMosesIfAsked();
             Fld.OpenFieldIfAsked();
             Part1TitleScr.Field.OpenIfAsked();
@@ -1678,6 +1685,7 @@ internal sealed unsafe partial class GameWindow : IDisposable
         TitleScr.DrawTitle();
         EpisodesScr.DrawEpisodes();
         ChaptersScr.DrawChapters();
+        _chess?.Draw();                        // 창토체스(ct-1)
         _towerDef?.Draw();                     // 타워 디펜스(td-1)
         DrawSceneFade();                       // 전투 시작·끝 16틀 페이드(감사4 C6·C7)
         DrawSceneTag();

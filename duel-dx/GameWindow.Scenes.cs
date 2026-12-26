@@ -16,7 +16,7 @@ internal sealed unsafe partial class GameWindow
     /// 전투 판이 다른 화면(모세스 · 필드 · 타이틀 · 기록 · 연대표 · 챕터 고르기)에 덮여 있나 — 새 UI 층에 그리는 전투 창(HUD · 정보 창 · 목록)은 이때 안 그린다.
     /// 판에 그릴 때는 뒤에 그리는 그 화면이 덮어 줬지만, 층은 늘 판 위라 비쳐 나온다(menu-57).
     /// </summary>
-    internal bool BattleCovered => Mos._mosesOpen || FieldOpen || TitleScr._titleOpen || RecordsScr._recordsOpen || EpisodesScr._episodesOpen || ChaptersScr._chaptersOpen || _towerDef is { Open: true };
+    internal bool BattleCovered => Mos._mosesOpen || FieldOpen || TitleScr._titleOpen || RecordsScr._recordsOpen || EpisodesScr._episodesOpen || ChaptersScr._chaptersOpen || _towerDef is { Open: true } || _chess is { Open: true };
 
     /// <summary>전투에서 Ctrl + 휠로 배율 바꾸기(fa-91).</summary>
     private BattleWheelZoom? _wheelZoom;
@@ -27,6 +27,8 @@ internal sealed unsafe partial class GameWindow
     internal LegionReturn LegionBack => _legionReturn ??= new LegionReturn(this);
 
     /// <summary>타워 디펜스(td-1) — 타이틀 단추로 연다.</summary>
+    internal ChessScene? _chess;
+    internal ChessScene Chess => _chess ?? LazyInitializer.EnsureInitialized(ref _chess, () => new ChessScene(this));
     internal TowerDefenseScene? _towerDef;
     internal TowerDefenseScene TowerDef => _towerDef ?? LazyInitializer.EnsureInitialized(ref _towerDef, () => new TowerDefenseScene(this));
 
