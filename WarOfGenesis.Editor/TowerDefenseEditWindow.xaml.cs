@@ -85,7 +85,7 @@ public partial class TowerDefenseEditWindow : Window
 
     private static readonly Dictionary<string, string> WeaponNames = new()
     {
-        ["Sword"] = "장검", ["Spear"] = "창", ["DualBlade"] = "쌍검", ["GreatSword"] = "대검", ["Bow"] = "활", ["Gun"] = "총",
+        ["Sword"] = "장검", ["Spear"] = "창", ["DualBlade"] = "쌍검", ["GreatSword"] = "대검", ["Fist"] = "격투", ["Whip"] = "리본 · 요요", ["Bow"] = "활", ["Gun"] = "총",
         ["Beam"] = "빔", ["Magic"] = "마법", ["Frost"] = "냉기(감속)",
     };
 

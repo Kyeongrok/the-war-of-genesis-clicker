@@ -3,7 +3,7 @@ using WarOfGenesis.Assets;
 namespace DuelDx;
 
 /// <summary>타워의 무기 갈래(사용자 요청 td-1) — 공격 방식이 갈래마다 다르다.</summary>
-internal enum TdWeapon { Sword, Spear, DualBlade, GreatSword, Bow, Gun, Beam, Magic, Frost }
+internal enum TdWeapon { Sword, Spear, DualBlade, GreatSword, Fist, Whip, Bow, Gun, Beam, Magic, Frost }
 
 /// <summary>영웅 타워의 오라 — 둘레(<see cref="TdData.AuraRange"/>) 타워를 세게 한다. 같은 갈래는 겹치지 않고 가장 센 것만 먹는다.</summary>
 internal enum TdAura { None, Power, Haste, Range }

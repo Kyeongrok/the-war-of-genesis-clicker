@@ -212,8 +212,8 @@ public static partial class TowerDefenseSkillBook
     public static string[] WeaponSkills(string weapon, bool part1) => weapon switch
     {
         "Sword" => ["연", "비"],
-        "Spear" => part1 ? ["댓쉬", "연"] : ["연", "아스트럴 애로우"],
-        "DualBlade" => ["연", "혼"],
+        "Spear" or "Whip" => part1 ? ["댓쉬", "연"] : ["연", "아스트럴 애로우"],
+        "DualBlade" or "Fist" => ["연", "혼"],
         "GreatSword" => part1 ? ["참", "격"] : ["연", "살"],
         "Bow" => ["집중", "저격"],
         "Gun" => part1 ? ["집중", "저격"] : ["연", "카운터 미사일"],

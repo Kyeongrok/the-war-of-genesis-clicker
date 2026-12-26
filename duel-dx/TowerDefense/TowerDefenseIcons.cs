@@ -2,7 +2,7 @@ using WarOfGenesis.Assets;
 
 namespace DuelDx;
 
-/// <summary>짓기 카드 오른쪽 위의 갈래 그림(사용자 요청 td-26) — 근접(칼) · 원거리(활) · 마법(불꽃) · 느리게(눈송이). 무기에서 정한다.</summary>
+/// <summary>짓기 카드 오른쪽 위의 갈래 그림(사용자 요청 td-26) — 근접(칼 · 주먹 · 요요) · 원거리(활) · 마법(불꽃) · 느리게(눈송이). 무기에서 정한다.</summary>
 internal static class TowerDefenseIcons
 {
     internal const int Size = 15;
@@ -64,11 +64,42 @@ internal static class TowerDefenseIcons
         "....#.#....",
     ];
 
+    private static readonly string[] Fist =
+    [
+        "...........",
+        "..##.##.##.",
+        ".####.##.##",
+        ".####.##.##",
+        ".####.##.##",
+        ".##########",
+        "#..########",
+        "##..#######",
+        "###########",
+        ".#########.",
+        "..#######..",
+    ];
+    private static readonly string[] Yoyo =
+    [
+        "##.........",
+        "..##.......",
+        "....#......",
+        ".....#.....",
+        ".....#.....",
+        "...#####...",
+        "..#######..",
+        "..###.###..",
+        "..##...##..",
+        "..###.###..",
+        "...#####...",
+    ];
+
     private static (string[] Dots, uint Color, string Name) Of(TdWeapon weapon) => weapon switch
     {
         TdWeapon.Bow or TdWeapon.Gun or TdWeapon.Beam => (Ranged, 0xFF90F090, "원거리"),
         TdWeapon.Magic => (Magic, 0xFFFF9050, "마법"),
         TdWeapon.Frost => (Slow, 0xFF80D8FF, "슬로우"),
+        TdWeapon.Fist => (Fist, 0xFFFFD8A0, "근접"),   // 칼이 없는 이에게 칼 그림을 안 붙인다(td-33)
+        TdWeapon.Whip => (Yoyo, 0xFFFF9090, "근접"),
         _ => (Melee, 0xFFF0F0FF, "근접"),
     };
 

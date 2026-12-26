@@ -483,7 +483,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
         if (_sprites.GetValueOrDefault(chr) is { } s) DrawSprite(s, ObsMotionTable.ActionStand, Facing.Down, 0, true, sx, sy, fade);
     }
 
-    private UnitSprite? LoadSprite(int chr)
+    internal UnitSprite? LoadSprite(int chr)
     {
         if (host._sprites.TryGetValue(chr, out var battle)) return battle;
         try
@@ -503,7 +503,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
     private UnitSprite? SpriteOf(TdEnemyDef e) => _sprites.GetValueOrDefault(e.Chr) ?? _sprites.GetValueOrDefault(e.Fallback);
 
     /// <summary>인물 그림 한 컷을 발 자리 (sx, sy) 에 — 동작이 없으면 서기. 그린 컷의 윗끝(y)을 돌려준다.</summary>
-    private int DrawSprite(UnitSprite? s, int action, Facing facing, double seconds, bool loop, int sx, int sy, double fade = 1)
+    internal int DrawSprite(UnitSprite? s, int action, Facing facing, double seconds, bool loop, int sx, int sy, double fade = 1)
     {
         if (s == null) return sy - 50;
         int dir = ObsMotionTable.DirectionOf(facing);
@@ -526,7 +526,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
     /// 동작은 칼 1 = 2 · 3, 맨 갈래 2~5 = 2, 빔라이플 10 = 3, 용병 갈래 = 2 + 레벨 → <see cref="Part1Skill.Part2Action"/>).
     /// 파트2 인물은 무기 갈래로 근접 동작 8 · 쏘기 9.
     /// </summary>
-    private (int Action, Part1Skill.BasicStyle Style, int AttackId) AttackOf(TdTowerDef def)
+    internal (int Action, Part1Skill.BasicStyle Style, int AttackId) AttackOf(TdTowerDef def)
     {
         if (_attacks.TryGetValue(def.Chr, out var known)) return known;
         var style = def.Weapon switch
@@ -563,7 +563,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
     };
 
     /// <summary>탄 색 — 화이어 애로우 324~ 주황 · 아이스미사일 327~ 하늘 · 라이트닝볼츠 330~ 노랑, 총알 노랑, 화살 · 창 나무색.</summary>
-    private static uint ShotColorOf(Part1Skill.BasicStyle style, int attackId) => style switch
+    internal static uint ShotColorOf(Part1Skill.BasicStyle style, int attackId) => style switch
     {
         Part1Skill.BasicStyle.Missile => attackId switch { >= 330 and <= 332 => 0xFFFFFF80, >= 327 and <= 329 => 0xFF90E8FF, >= 324 and <= 326 => 0xFFFF9040, _ => 0xFF90C0FF },
         Part1Skill.BasicStyle.Shot or Part1Skill.BasicStyle.Volley => 0xFFFFF070,
@@ -605,7 +605,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
     /// 용병 마법 셋의 소리 · 그림(전투 BasicMissile 과 같은 표) — 화이어 애로우(소리 6 · 빛 55 · 불덩이 198 · 터짐 48), 아이스미사일(81 · 56 · 얼음살 275 · 51),
     /// 라이트닝볼츠(80 · 56 · 276 · 71). 아이스 마스터는 아이스미사일 327 이라 얼음 쏘는 소리 81 과 얼음살 · 터짐 소리 키가 난다(td-5).
     /// </summary>
-    private static (int Sound, int Glow, int Shot, int Burst) MissileParts(int attackId) => attackId switch
+    internal static (int Sound, int Glow, int Shot, int Burst) MissileParts(int attackId) => attackId switch
     {
         <= 326 => (6, 55, 198, 48),
         <= 329 => (81, 56, 275, 51),
@@ -620,7 +620,7 @@ internal sealed class TowerDefenseScene(GameWindow host)
         return target;
     }
 
-    private bool HasAction(UnitSprite? s, int action) => s?._table?.Resolve(action, ObsMotionTable.DirectionSide) is { Keys.Count: > 0 };
+    internal static bool HasAction(UnitSprite? s, int action) => s?._table?.Resolve(action, ObsMotionTable.DirectionSide) is { Keys.Count: > 0 };
 
     // ── 판 진행 ──
 
@@ -1718,6 +1718,8 @@ internal sealed class TowerDefenseScene(GameWindow host)
     {
         TdWeapon.Spear => $"창 — 겨눈 적 둘레 {def.Stats.Pierce}명까지 꿰뚫는다",
         TdWeapon.DualBlade => "쌍검 — 빠르게 여러 번 벤다",
+        TdWeapon.Fist => "격투 — 맨몸으로 빠르게 여러 번 친다",
+        TdWeapon.Whip => $"리본 · 요요 — 겨눈 적 둘레 {def.Stats.Pierce}명까지 휘둘러 친다",
         TdWeapon.GreatSword => "대검 — 둘레의 적까지 함께 벤다",
         TdWeapon.Bow => "활 — 멀리서 빠르게 쏜다",
         TdWeapon.Gun => "총 — 멀리서 세게 쏜다",

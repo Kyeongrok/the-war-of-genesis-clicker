@@ -149,7 +149,7 @@ public static class TowerDefenseBook
     /// <summary>파트1 인물 번호의 시작(게임의 Part1Game.ChrBase 와 같다).</summary>
     public const int Part1Base = 20000;
 
-    public static readonly string[] WeaponKeys = ["Sword", "Spear", "DualBlade", "GreatSword", "Bow", "Gun", "Beam", "Magic", "Frost"];
+    public static readonly string[] WeaponKeys = ["Sword", "Spear", "DualBlade", "GreatSword", "Fist", "Whip", "Bow", "Gun", "Beam", "Magic", "Frost"];
     public static readonly string[] AuraKeys = ["None", "Power", "Haste", "Range"];
 
     private static readonly JsonSerializerOptions Json = new()
@@ -170,6 +170,13 @@ public static class TowerDefenseBook
         return JsonSerializer.Serialize(stage, Json);
     }
 
+    /// <summary>td-33 에서 갈래가 바뀐 타워의 옛 갈래.</summary>
+    private static readonly Dictionary<string, string> OldWeapons = new()
+    {
+        ["구룡방원"] = "DualBlade", ["루나스권법가"] = "DualBlade", ["아지다하카"] = "GreatSword", ["아델룬2"] = "GreatSword", ["베라모드"] = "GreatSword",
+        ["하이델룬"] = "Spear", ["네리사"] = "Spear", ["레드헤드"] = "Spear",
+    };
+
     /// <summary>towers.json 이 있으면 그것(빠진 갈래는 바탕 값), 없거나 깨졌으면 바탕 값.</summary>
     public static TdTowersFile LoadTowers(GameFiles files)
     {
@@ -177,6 +184,11 @@ public static class TowerDefenseBook
         try
         {
             if (files.Read(Folder, TowersFile) is not { } b || JsonSerializer.Deserialize<TdTowersFile>(Encoding.UTF8.GetString(b), Json) is not { } f) return def;
+            // 격투 갈래가 없던 때 저장한 파일 — 칼 없이 칼로 적혔던 타워만 새 갈래로(td-33). 편집기에서 다른 갈래로 바꿔 둔 것은 그대로
+            if (f.Weapons.All(w => w.Key != "Fist"))
+                foreach (var t in f.Towers)
+                    if (OldWeapons.TryGetValue(t.KeyOrName, out var old) && t.Weapon == old && def.Towers.FirstOrDefault(d => d.KeyOrName == t.KeyOrName) is { } d)
+                        (t.Weapon, t.Power) = (d.Weapon, Math.Max(t.Power, d.Power));
             foreach (var w in def.Weapons.Where(w => f.Weapons.All(x => x.Key != w.Key))) f.Weapons.Add(w);
             f.Weapons.RemoveAll(w => !WeaponKeys.Contains(w.Key));
             f.Towers.RemoveAll(t => !WeaponKeys.Contains(t.Weapon));
@@ -236,6 +248,9 @@ public static class TowerDefenseBook
             new() { Key = "Spear", Name = "창", Range = 2.1, Damage = 13, Interval = 0.95, Pierce = 2 },
             new() { Key = "DualBlade", Name = "쌍검", Range = 1.5, Damage = 8, Interval = 0.40 },
             new() { Key = "GreatSword", Name = "대검", Range = 1.6, Damage = 30, Interval = 1.50, Splash = 0.9 },
+            // 맨손 · 몸으로 치는 이(구룡방원 · 루나스권법가 · 아지다하카 …)와 리본 · 요요 — 전에는 쌍검 · 대검 · 창으로 적혀 있었다(td-33). 수치는 쌍검 · 창과 같다
+            new() { Key = "Fist", Name = "격투", Range = 1.5, Damage = 8, Interval = 0.40 },
+            new() { Key = "Whip", Name = "리본 · 요요", Range = 2.1, Damage = 13, Interval = 0.95, Pierce = 2 },
             new() { Key = "Bow", Name = "활", Range = 4.2, Damage = 10, Interval = 0.70, Shot = 11, ShotColor = Hex(0xFFE8D8A0) },
             new() { Key = "Gun", Name = "총", Range = 3.6, Damage = 24, Interval = 1.10, Shot = 22, ShotColor = Hex(0xFFFFF070) },
             new() { Key = "Beam", Name = "빔", Range = 3.4, Damage = 20, Interval = 1.20, Pierce = 2, ShotColor = Hex(0xFF80FFFF) },
@@ -283,7 +298,7 @@ public static class TowerDefenseBook
             T(219, "살라딘(2부)", "DualBlade", 480, 2.0, "Haste", 0.25),
             T(220, "크리스티앙(2부)", "Gun", 480, 2.0, "Power", 0.25),
             T(221, "죠안", "Magic", 480, 1.9, "Range", 0.20),
-            T(223, "베라모드", "GreatSword", 520, 1.9, "Power", 0.30),
+            T(223, "베라모드", "Magic", 520, 1.9, "Power", 0.30),
         ]),
     };
 
