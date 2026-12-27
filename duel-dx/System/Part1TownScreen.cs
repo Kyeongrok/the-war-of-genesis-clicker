@@ -142,6 +142,16 @@ internal sealed class Part1TownScreen(GameWindow host, Part1TitleScreen shell)
         OpenFacility(hit);
     }
 
+    /// <summary>휠 — 상점 · 용병 길드 창이 떠 있으면 그 창이 받는다. 마을 화면이면 늘 true(뒤 화면으로 안 샌다).</summary>
+    internal bool OnWheel(int notches, int bx, int by)
+    {
+        if (!_open || PanelOpen) return false;
+        if (_window is { _open: true } w) w.OnWheel(notches, bx, by);
+        return true;
+    }
+
+    internal void OnRelease() => _window?.OnRelease();
+
     /// <summary>시설 창을 연다(1003 · 1103 · 1203 의 첫 부름 — 0x100c8730 · 0x100c9090 · 0x100ca810).</summary>
     private void OpenFacility(int i)
     {

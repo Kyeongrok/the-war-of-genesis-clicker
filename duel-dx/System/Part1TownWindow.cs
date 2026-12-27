@@ -60,7 +60,7 @@ internal sealed class Part1TownWindow(GameWindow host, Part1TitleScreen shell, F
         _sell = false;
         _leaving = false;
         _scroll = 0;
-        _hover = -1;
+        _hover = _held = -1;
         _rumors.Clear();
         _items = Part1Item.LoadAll();
         Rebuild();
@@ -218,8 +218,59 @@ internal sealed class Part1TownWindow(GameWindow host, Part1TitleScreen shell, F
         }
         if (hit >= HitPub) { Rumor(hit - HitPub); return; }
         if (hit >= HitRow) return;
-        if (hit >= HitDown) { Step(hit - HitDown, -1); return; }
-        if (hit >= HitUp) Step(hit - HitUp, +1);
+        if (hit < HitUp) return;
+        Arrow(hit);
+        (_held, _heldCount, _heldAt) = (hit, 0, host._realTime + 0.35);
+    }
+
+    private void Arrow(int hit) { if (hit >= HitDown) Step(hit - HitDown, -1); else Step(hit - HitUp, +1); }
+
+    // ── 누르고 있기 · 휠 ── 원본에는 없다(사용자 요청 menu-159).
+    private int _held = -1, _heldCount;
+    private double _heldAt;
+
+    /// <summary>왼 단추를 뗐다 — ▲▼ 이어 세기를 멈춘다.</summary>
+    internal void OnRelease() => _held = -1;
+
+    /// <summary>▲▼ 를 누르고 있으면 0.35초 뒤부터 0.08초마다, 15번 뒤에는 0.03초마다 하나씩. 커서가 단추를 벗어난 동안은 쉰다.</summary>
+    private void RunHeld()
+    {
+        if (_held < 0) return;
+        // 창 밖에서 떼면 뗌 메시지가 안 온다 — 단추 상태로도 본다(화면 밖 시험은 메시지만).
+        if (!GameWindow.Offscreen && !(host.Focused && ((Win32.GetKeyState(Win32.VK_LBUTTON) & 0x8000) != 0 || host.Pad.HeldNow(PadAction.Confirm)))) { _held = -1; return; }
+        if (host._realTime < _heldAt) return;
+        _heldAt = host._realTime + (_heldCount++ < 15 ? 0.08 : 0.03);
+        if (HitAt(host._mouse.X, host._mouse.Y) == _held) Arrow(_held);
+    }
+
+    /// <summary>휠 — ▲ 수 ▼ 위면 그 수를(위로 = 늘리기), 상점의 그 밖이면 목록을 한 줄씩 굴린다. 패드가 보낸 휠은 늘 목록.</summary>
+    internal void OnWheel(int notches, int bx, int by)
+    {
+        if (_leaving || _rumors.Count > 0 || _f.Kind == Part1TownScreen.Kind.Pub) return;
+        if (!host.Pad.Active && QtyRow(bx, by) is >= 0 and var row)
+        {
+            for (int k = 0; k < Math.Abs(notches); k++) Step(row, Math.Sign(notches));
+            return;
+        }
+        if (_f.Kind != Part1TownScreen.Kind.Shop) return;
+        _scroll = Math.Clamp(_scroll - notches, 0, Math.Max(0, _rows.Count - Rows));
+        UpdateHover(bx, by);
+    }
+
+    /// <summary>그 자리가 몇째 줄의 「▲ 수 ▼」 위인가 — 아니면 −1.</summary>
+    private int QtyRow(int bx, int by)
+    {
+        var (ox, oy) = host.Mos.MosesOrigin();
+        int x = bx - ox, y = by - oy;
+        if (_f.Kind == Part1TownScreen.Kind.Guild)
+        {
+            for (int i = 0; i < Math.Min(2, _rows.Count); i++)
+                if (In(x, y, CardX + 238, CardY + i * CardStep + 4, 42, 16)) return i;
+            return -1;
+        }
+        for (int v = 0; v < Rows && _scroll + v < _rows.Count; v++)
+            if (In(x, y, RowX + 226, RowY + v * RowH, 41, RowH)) return _scroll + v;
+        return -1;
     }
 
     internal void OnKey(int key)
@@ -301,6 +352,7 @@ internal sealed class Part1TownWindow(GameWindow host, Part1TitleScreen shell, F
     internal void Draw(int ox, int oy)
     {
         _tip = null;
+        RunHeld();
         var art = Art;
         art.Clip = (ox, oy, 640, 480);
         DrawPortrait(ox, oy);

@@ -83,6 +83,9 @@ internal sealed unsafe class Part1TitleScreen(GameWindow host)
                                    && _chapter is not { _open: true } && _timeline is not { _open: true };
 
     internal bool ChapterOnTop => _open && _chapter is { _open: true } && _party is not { _open: true } && _town is not { _open: true } && _field is not { _open: true };
+    /// <summary>마을 화면의 휠 · 왼 단추 뗌 — 마을이 떠 있을 때만(안 떠 있으면 만들지도 않는다).</summary>
+    internal bool TownWheel(int notches, int bx, int by) => _open && _town?.OnWheel(notches, bx, by) == true;
+    internal void TownRelease() => _town?.OnRelease();
     internal Part1TimelineScreen Timeline => _timeline ??= new(host, this);
     internal Part1FieldScreen Field => _field ??= new(host, this);
     internal Part1TownScreen Town => _town ??= new(host, this);

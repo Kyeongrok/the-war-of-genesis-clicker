@@ -934,6 +934,10 @@ internal sealed unsafe partial class GameWindow : IDisposable
             case Win32.WM_MOUSEWHEEL when Part1TitleScr.ChapterOnTop && !DragScroll.AnyToolWindow() && !Sys.SystemOpen && !SlotsScr.SlotsOpen && !JobTree._open && !PartyTable._open
                                           && Part1TitleScr.Chapter.OnWheel((short)(((long)wParam >> 16) & 0xFFFF) / 120, _mouse.X, _mouse.Y):
                 return IntPtr.Zero;
+            // 파트1 마을 상점 · 용병 길드 — 수량 위면 수량, 그 밖이면 목록(사용자 요청 menu-159).
+            case Win32.WM_MOUSEWHEEL when !DragScroll.AnyToolWindow() && !Sys.SystemOpen && !SlotsScr.SlotsOpen && !JobTree._open && _partyTable is not { _open: true }
+                                          && Part1TitleScr.TownWheel((short)(((long)wParam >> 16) & 0xFFFF) / 120, _mouse.X, _mouse.Y):
+                return IntPtr.Zero;
             case Win32.WM_MOUSEWHEEL when _keysOpen:
                 ScrollKeys(-(short)(((long)wParam >> 16) & 0xFFFF) / 120);   // 단축키 목록을 굴린다
                 return IntPtr.Zero;
@@ -1038,6 +1042,7 @@ internal sealed unsafe partial class GameWindow : IDisposable
             case Win32.WM_LBUTTONUP:
                 TuningScr.OnTuningMouseUp();   // 모드 창 스크롤 막대 끌기 끝(menu-131)
                 _chess?.OnRelease();           // 창토체스: 끌어다 놓기(ct-1)
+                Part1TitleScr.TownRelease();   // 파트1 마을 상점 수량 ▲▼ 누르고 있기 끝(menu-159)
                 SlotsScr.EndSlotDrag();        // 슬롯 창 스크롤 막대 끌기 끝(버그 리포트 #180)
                 if (DragScroll.OnUp() is var (ux, uy)) OnClick(ux, uy);   // 끌지 않았으면 누른 자리의 클릭
                 return IntPtr.Zero;
