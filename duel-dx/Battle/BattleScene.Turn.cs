@@ -2486,6 +2486,22 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
     {
         if (host._db == null || a.Data == null || t.Data == null || t.Hp <= 0) return;
         host.Actions.Target(a, w, t);
+        // 파트1 킬링 필드 — 명중 · 피해 굴림 없이 HP 가 문턱 이하인 이의 HP 를 0 으로 하고 처치 보상을 준다(0x100866e0~0x1008675e).
+        // 전에는 피해 없는 보조기로 흘러가 아무 일도 없었다(버그 리포트 #198).
+        if (KillingFieldLimit(w) is > 0 and var limit)
+        {
+            if (t.Hp > limit || _demo != null) return;
+            if (Trace)
+                System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dueldx_trace.log"),
+                    $"part1 killing field {a.ChrCode} → unit {Array.IndexOf(host._units, t)} chr {t.ChrCode}: HP {t.Hp} ≤ {limit} → 0" + Environment.NewLine);
+            t.LastHitBy = a;
+            host.Stats.Hit(a, w, t.Hp);
+            host.Actions.Hit(a, w, t.Hp);
+            host.Actions.Expect(a, w, t.Hp);
+            t.Hp = 0;
+            RewardKill(a, w, t, dying);
+            return;
+        }
         // 판정에는 상태이상까지 얹은 능력치를 쓴다(1 DEX −1 · 40 DEP −1 · 30~32 보정).
         // 군단 부하의 DEX 는 대장 것이다(0x1007ae50, 감사3 L2) — CombatData 가 바꿔 준다.
         // 파트1 판은 피해만 파트1 식(세기 ÷ 방어)으로 굴린다 — Part1Rules(사용자 결정 「중간안」).
@@ -2689,6 +2705,13 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
         if (_ailmentLanded && w.AbilityId != 0 && t.IsAlly != a.IsAlly) _buffedAllies.Add(t);
         Counterattack(a, t, amount);
         if (t.Hp > 0) return;
+        RewardKill(a, w, t, dying);
+    }
+
+    /// <summary>HP 가 0 이 된 이의 처치 뒤처리 — 통계 · 불꽃 · 때린 이의 SOUL 과 경험치, 살아나지 않으면 <paramref name="dying"/> 에.</summary>
+    private void RewardKill(UnitState a, WorkData w, UnitState t, List<UnitState> dying)
+    {
+        if (host._db == null) return;
         host.Stats.Kill(a, w);
         host.Actions.Kill(a, w);
         // 쓰러뜨린 타에는 불꽃(Obs 73)이 한 장 더 뜬다 — 모션 0(0x10079b84) + 무작위 한 장(0x10079c0a), ba-21 T6.

@@ -504,6 +504,10 @@ internal sealed unsafe partial class BattleScene
 
     internal const int CureAbility = 11, SoulBlastAbility = 28, SacrificeAbility = 13, ExplosionAbility = 22, BlackHoleAbility = 115;
 
+    /// <summary>파트1 킬링 필드(Attack 262~270)의 HP 문턱(Attack +0x44) — 그 기술이 아니면 0.</summary>
+    internal int KillingFieldLimit(WorkData w) =>
+        host._scene.IsPart1 && Part1.AttackOf(w) is { Id: >= 262 and <= 270 } attack ? attack.PowerAdd : 0;
+
     /// <summary>겨눈 칸에서 실제로 맞는 인물들 — 효과 범위 칸 안에서 효과 대상 방식(<c>+0x1e</c>)으로 거른다.</summary>
     internal List<int> WorkTargets(WorkData w, UnitState user, int col, int row)
     {

@@ -1034,12 +1034,11 @@ internal sealed partial class Part1Skill
     /// 그런 적이 없으면 시전자에서 해골 229:0 이 높이 300 까지 솟고 끝난다. 있으면 한 명씩 — 카메라가 그에게 가고, 그가 맞는 자세(파트1 동작 5)를 네 번 하며
     /// 해골 229:0(소리 72)이 그 위에 서고, 51틱쯤(해골 나이 49) 죽는다. 같은 때 그의 혼(자기 그림)이 z+40 에서 z+140 으로 솟으며 바래고 카메라가 따라간다.
     /// </summary>
-    /// <remarks>원본은 피해 판정 없이 HP := 0 · 처치 보상 · 죽음 연출 1012 를 직접 건다(<c>0x10086690</c>). 여기서는 그 틱에 <c>hit</c> 를 부른다 — 조건에 안 맞는 대상은 치지 않는다.
+    /// <remarks>원본은 피해 판정 없이 HP := 0 · 처치 보상 · 죽음 연출 1012 를 직접 건다(<c>0x10086690</c>). 여기서는 그 틱에 <c>hit</c> 를 부르고 ApplyWork 의 킬링 필드 갈래가 굴림 없이 쓰러뜨린다(버그 리포트 #198).
     /// 카메라가 옮겨 가는 시간(원본 카메라 대기열)은 20틱으로 어림했다.</remarks>
     private int KillingField(int id, List<int> targets, List<(int Col, int Row)> cells, (double X, double Y) aim, Action<int> hit)
     {
-        int[] limits = [200, 250, 300, 350, 400, 500, 500, 500, 500];
-        int cap = limits[Math.Clamp(id - 262, 0, limits.Length - 1)];
+        int cap = Part1Attack.ById(Part1Attack.LoadAll(), id)?.PowerAdd ?? 0;
         var victims = targets.Where(ti => host._units[ti] is { } u && u.Hp <= cap).ToList();
         if (victims.Count == 0)
         {

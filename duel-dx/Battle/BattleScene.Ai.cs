@@ -207,6 +207,8 @@ internal sealed unsafe partial class BattleScene
         if (w.AbilityId == CureAbility)
             return targets.Any(i => host._units[i] is var t && !Hostile(user, t)
                                     && Enumerable.Range(0, 3).Any(k => AilmentScore(t.StatusId[k], t.StatusValue[k]) < 0));
+        // 파트1 킬링 필드는 문턱 이하인 적이 있어야 쓴다(없으면 해골만 솟고 끝난다).
+        if (KillingFieldLimit(w) is > 0 and var killLimit) return targets.Any(i => host._units[i].Hp <= killLimit);
         // 블랙홀은 화면 HP 가 위력보다 적은 유닛만 쓰러뜨린다 — 쓰러질 적이 쓰러질 제 편(시전자 포함)보다 많을 때만 쓴다(데모 판단, 원본 AI 는 대상 수만 본다).
         if (w.AbilityId == BlackHoleAbility)
         {
