@@ -99,10 +99,14 @@ internal sealed class Part1TownMenu(GameWindow host)
         {
             if (!Shown(b)) continue;
             int bx = ox + ButtonX, by = oy + ButtonY + ButtonStep * b.Slot;
+            // 단추 바탕은 더하기 섞기라 밝은 배경(구름 · 모래)에서는 하얗게 떠 흰 이름이 묻혔다(사용자 제보) — 밑에 어두운 판을 깐다(리메이크).
+            _art.Fill(bx, by, ButtonW, ButtonH, 0xB0101828);
             DrawObs(IconObs, hover == b.Slot ? 1 : 0, bx, by);
             DrawObs(b.Obs, 0, bx, by);
             var (_, _, th) = host.UiGetText(b.Label, GameWindow.White, 13);
-            host.UiText(b.Label, bx + 45, by + (ButtonH - th) / 2, GameWindow.White, 13);
+            int ty = by + (ButtonH - th) / 2;
+            foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) }) host.UiText(b.Label, bx + 45 + dx, ty + dy, 0xFF000000, 13);
+            host.UiText(b.Label, bx + 45, ty, GameWindow.White, 13);
         }
 
         // 아래 창 — 일행 얼굴 10칸 · EXIT.
