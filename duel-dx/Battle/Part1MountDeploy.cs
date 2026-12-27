@@ -87,9 +87,6 @@ internal sealed class Part1MountDeploy(GameWindow host)
         return null;
     }
 
-    /// <summary>명단에서 탈 수 있는 첫 인물 — 없으면 명단 첫 인물(까닭을 알리게).</summary>
-    internal UnitState? FirstRider(List<UnitState> roster) => roster.FirstOrDefault(u => CannotRide(u) == null) ?? roster.FirstOrDefault();
-
     /// <summary>「탑승」 단추 — 그 인물의 탈것 창을 연다(같은 인물이면 닫는다).</summary>
     internal void Toggle(UnitState? who)
     {

@@ -331,7 +331,7 @@ internal sealed partial class GamePad(GameWindow host)
         }
 
         // 캐릭터 배치 창(fa-42 · fa-43) — 단추를 바로 묶는다. 십자키는 명단 줄(칸 고르기 중엔 초록 칸), A 고르기 · 세우기, B 돌아가기,
-        // X 배치취소, Y 자동배치, LB 군단사용, Start 배치종료.
+        // X 배치취소, Y 자동배치, LB 군단사용(파트1 용병 배치), RB 탑승, Start 배치종료.
         if (host.Btl._deployOpen && !pointer)
         {
             var btl = host.Btl;

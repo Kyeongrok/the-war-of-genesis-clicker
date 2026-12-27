@@ -97,9 +97,6 @@ internal sealed class Part1MercDeploy(GameWindow host)
 
     internal bool HasMercs => host.Btl._part1Mercs.Count > 0;
 
-    /// <summary>명단에서 용병을 거느릴 수 있는 첫 인물 — 없으면 명단 첫 인물(까닭을 알리게).</summary>
-    internal UnitState? FirstLeader(List<UnitState> roster) => roster.FirstOrDefault(u => CannotLead(u) == null) ?? roster.FirstOrDefault();
-
     /// <summary>「용병 배치」 단추 — 그 인물의 용병 칸 창을 연다(같은 인물이면 닫는다).</summary>
     internal void Toggle(UnitState? who)
     {

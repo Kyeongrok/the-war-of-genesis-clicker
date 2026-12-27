@@ -3,8 +3,8 @@ namespace DuelDx;
 using static DuelDx.GameWindow;
 
 /// <summary>
-/// 「캐릭터 배치」 창 명단 줄을 오른쪽 단추로 누르면 뜨는 작은 메뉴 — 「배치 취소」(미배치면 「배치」) · 「탑승」(탔으면 「내리기」).
-/// 원본에는 없다(사용자 요청). 동작은 배치 창 단추와 같은 것을 부른다 — 배치 취소는 <see cref="BattleScene.Unplace"/>,
+/// 「캐릭터 배치」 창 명단 줄을 오른쪽 단추로 누르면 뜨는 작은 메뉴 — 「배치 취소」(미배치면 「배치」) · 「용병 배치」 · 「탑승」(탔으면 「내리기」), 파트2 는 「군단사용」.
+/// 원본에는 없다(사용자 요청). 배치 창 아래 단추에 있던 것도 이리 옮겼다(fa-100) — 배치 취소는 <see cref="BattleScene.Unplace"/>,
 /// 배치는 첫 빈 초록 칸에 <see cref="BattleScene.PlaceOnSpot"/>(자동배치와 같은 칸 순서), 탑승 · 내리기는 <see cref="Part1MountDeploy"/> 의
 /// Ride · Cancel(원본 인물 메뉴 차례 4 · 5 의 조건 <see cref="Part1MountDeploy.CannotRide"/> 그대로). 탈 수 있는 탈것이 여럿이면 옆에 하위 목록을 연다.
 /// 파트2 판에는 탈것이 없어 「탑승」 줄을 안 보인다.
@@ -61,8 +61,16 @@ internal sealed class DeployContextMenu(GameWindow host)
                 if (at >= 0) { btl.PlaceOnSpot(u, at); if (btl._deployPick == u) btl._deployPick = null; }
             }));
         }
-        if (host._scene.IsPart1)
+        if (!host._scene.IsPart1)
         {
+            string? why = !btl._deployLegionsAllowed ? "이 전투에서는 군단을 쓸 수 없습니다" : !btl.DeployHasLegion(u) ? "배속된 군단이 없습니다" : null;
+            items.Add(new(why != null ? "군단사용" : btl._deployNoLegion.Contains(u) ? "군단사용 켜기" : "군단사용 끄기", why == null, why, () => btl.ToggleDeployLegion(u)));
+        }
+        else
+        {
+            var merc = host.MercDeploy;
+            string? no = merc.CannotLead(u);
+            items.Add(new(merc.Forbidden ? "용병 금지" : "용병 배치", no == null, no, () => merc.OpenFor(u)));   // 원본 낱말 10 ≠ 0 → 「용병 금지」(0x100947fa)
             var mount = host.MountDeploy;
             if (mount.MountOf(u) > 0) items.Add(new("내리기", true, null, () => WithMount(u, mount.Cancel)));
             else

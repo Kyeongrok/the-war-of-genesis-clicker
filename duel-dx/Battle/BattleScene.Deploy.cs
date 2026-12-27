@@ -35,15 +35,15 @@ internal sealed unsafe partial class BattleScene
     internal UnitState? _deployPick;
 
     /// <summary>
-    /// 패드로 짚고 있는 자리(fa-43) — 십자키 위 · 아래로 옮기고 A 로 고른다. 명단 줄 다음에 단추 넷(배치취소 · 자동배치 · 군단사용 · 배치종료)이
+    /// 패드로 짚고 있는 자리(fa-43) — 십자키 위 · 아래로 옮기고 A 로 고른다. 명단 줄 다음에 단추 둘(자동배치 · 배치종료)이
     /// 이어진다(fa-55) — 명단 끝에서 더 내려가면 단추로 간다.
     /// </summary>
     internal int _deployFocus;
 
-    /// <summary>명단 아래 단추 수 — 배치취소 · 자동배치 · 군단사용 · 배치종료.</summary>
-    internal const int DeployButtons = 4;
+    /// <summary>명단 아래 단추 수 — 자동배치 · 배치종료. 배치 취소 · 용병 배치 · 탑승 · 군단사용은 명단 우클릭 메뉴(<see cref="DeployContextMenu"/>)로 옮겼다(사용자 요청 fa-100).</summary>
+    internal const int DeployButtons = 2;
 
-    /// <summary>마지막으로 짚은 명단 줄 — 단추를 짚고 있을 때 「배치취소」 · 「군단사용」이 누구 것인지.</summary>
+    /// <summary>마지막으로 짚은 명단 줄 — 단추를 짚고 있을 때 패드의 배치취소 · 군단사용 단추가 누구 것인지.</summary>
     internal int _deployLastRow;
 
     /// <summary>패드가 가리키는 명단 줄 — 단추를 짚고 있으면 마지막으로 짚은 줄.</summary>
@@ -60,9 +60,9 @@ internal sealed unsafe partial class BattleScene
         if (at >= people)
         {
             int button = at - people;
-            if (dx != 0) at = people + (button switch { 0 => 1, 1 => 0, _ => button });   // 배치취소 ↔ 자동배치
-            else if (dy > 0) at = button switch { 0 or 1 => people + 2, 2 => people + 3, _ => 0 };
-            else at = button switch { 0 or 1 => people > 0 ? people - 1 : people + 3, 2 => people, _ => people + 2 };
+            if (dx != 0) at = people + 1 - button;   // 자동배치 ↔ 배치종료
+            else if (dy > 0) at = 0;
+            else at = people > 0 ? people - 1 : at;
         }
         else if (dx != 0) at = ((at + dx) % people + people) % people;
         else if (dy > 0) at = at + DeployCols < people ? at + DeployCols : at / DeployCols < (people - 1) / DeployCols ? people - 1 : people;
@@ -84,13 +84,7 @@ internal sealed unsafe partial class BattleScene
         // 단추를 짚고 있으면 그 단추를 누른다.
         if (_deployFocus >= roster.Count)
         {
-            switch (_deployFocus - roster.Count)
-            {
-                case 0: DeployPadUnplace(); break;
-                case 1: AutoDeploy(); break;
-                case 2: DeployPadLegion(); break;
-                default: FinishDeploy(); break;
-            }
+            if (_deployFocus == roster.Count) AutoDeploy(); else FinishDeploy();
             return null;
         }
         if (roster.Count == 0) return null;
@@ -133,10 +127,7 @@ internal sealed unsafe partial class BattleScene
         var roster = DeployRoster();
         if (roster.Count == 0) return;
         if (host._scene.IsPart1) { host.MercDeploy.Toggle(roster[DeployRowFocus(roster.Count)]); return; }   // 파트1 — 「용병 배치」
-        var was = _deployPick;
-        _deployPick = roster[DeployRowFocus(roster.Count)];
-        ToggleDeployLegion();
-        _deployPick = was;
+        ToggleDeployLegion(roster[DeployRowFocus(roster.Count)]);
     }
 
     /// <summary>패드 RB — 파트1 짚은 인물의 「탑승」 창을 연다(닫는다).</summary>
@@ -183,7 +174,7 @@ internal sealed unsafe partial class BattleScene
 
     /// <summary>명단 한 줄 높이 — 초상화 옆에 이름 · 상태 두 줄이 들게 38, 사람이 많아 창이 화면 밑으로 넘치면 30 까지 줄인다(fa-92).</summary>
     internal int DeployRowH(int rosterCount) =>
-        Math.Clamp((host.ViewHeight - GridTop - 24 - DeployTop - 126) / Math.Max(1, DeployRows(rosterCount)), 30, 38);
+        Math.Clamp((host.ViewHeight - GridTop - 24 - DeployTop - 62) / Math.Max(1, DeployRows(rosterCount)), 30, 38);
 
     /// <summary>명단 — 내가 움직이는 사람(편 4) 가운데 군단 부하가 아닌 이. Btl 에 박힌 사람(고정)이 앞.</summary>
     /// <remarks>파트1 용병과 탈것 위의 탄 이(판 밖에서 기다린다 — 줄은 탈것 유닛이 탄 이 이름으로 보인다)는 안 든다(파트2 는 늘 빈 집합).</remarks>
@@ -206,12 +197,11 @@ internal sealed unsafe partial class BattleScene
         DeployMovable(u) && Array.IndexOf(host._units, u) is var li and >= 0 && host._units.Any(f => f.LeaderIndex == li);
 
     /// <summary>
-    /// 「군단사용」 단추(0x4b8) — 고른 사람의 명단 <c>+0x30</c> 을 뒤집는다. 켜면 부하를 진형대로 다시 세우고(0x100673dd~), 끄면 맵 밖으로 뺀다.
+    /// 「군단사용」(원본 단추 0x4b8, 여기서는 명단 우클릭 메뉴) — 그 사람의 명단 <c>+0x30</c> 을 뒤집는다. 켜면 부하를 진형대로 다시 세우고(0x100673dd~), 끄면 맵 밖으로 뺀다.
     /// </summary>
-    internal void ToggleDeployLegion()
+    internal void ToggleDeployLegion(UnitState u)
     {
         if (!_deployLegionsAllowed) { host.Toast("이 전투에서는 군단을 쓸 수 없습니다"); return; }
-        if (_deployPick is not { } u) { host.Toast("군단을 켜고 끌 사람을 명단에서 고르세요"); return; }
         if (!DeployHasLegion(u)) { host.Toast($"{host.UnitName(Array.IndexOf(host._units, u))} — 배속된 군단이 없습니다"); return; }
         if (_deployNoLegion.Remove(u))
         {
@@ -273,7 +263,7 @@ internal sealed unsafe partial class BattleScene
         _deployOpen = true;
         _deployFocus = _deployLastRow = 0;
         _deployCamPending = true;   // 판을 연 뒤의 처음 자리 잡기가 덮어쓰므로 첫 프레임에 옮긴다(StepDeploy)
-        host.Hint("캐릭터 배치 — 명단에서 고르고 초록 칸을 누르세요 (자동배치 · 배치종료, Enter: 배치종료)");
+        host.Hint("캐릭터 배치 — 명단에서 고르고 초록 칸을 누르세요 (우클릭: 인물 메뉴, Enter: 배치종료)");
     }
 
     internal bool _deployCamPending;
@@ -355,7 +345,7 @@ internal sealed unsafe partial class BattleScene
     }
 
     /// <summary>배치 창 높이 — 명단 줄 수와 패드 안내 줄에 따라.</summary>
-    internal int DeployPanelHeight() => DeployTop + DeployRows(DeployRoster().Count) * DeployRowH(DeployRoster().Count) + 108 + (host.Pad.Active && host.Pad.Connected ? 18 : 0);
+    internal int DeployPanelHeight() => DeployTop + DeployRows(DeployRoster().Count) * DeployRowH(DeployRoster().Count) + 44 + (host.Pad.Active && host.Pad.Connected ? 18 : 0);
 
     /// <summary>
     /// 배치 창 자리 — 기본은 왼쪽 위(fa-92), 머리줄을 끌면 옮긴 만큼(<see cref="_deployPanelShift"/>, 화면 기준). 늘 보이는 영역 안에 둔다.
@@ -392,7 +382,7 @@ internal sealed unsafe partial class BattleScene
         var roster = DeployRoster();
         var (px, py) = DeployPanel();
         int rowH = DeployRowH(roster.Count), listBottom = py + DeployTop + DeployRows(roster.Count) * rowH;
-        if (bx >= px && bx < px + DeployW && by >= py && by < listBottom + 142)
+        if (bx >= px && bx < px + DeployW && by >= py && by < py + DeployPanelHeight())
         {
             if (DeployRosterAt(bx, by, roster.Count) is var at and >= 0)
             {
@@ -403,22 +393,8 @@ internal sealed unsafe partial class BattleScene
                 else _deployPick = _deployPick == u ? null : u;
                 return true;
             }
-            int by0 = listBottom + 8;
-            if (by >= by0 && by < by0 + 26)
-            {
-                if (bx < px + DeployW / 2) { if (_deployPick is { OnField: true } p) { Unplace(p); } else host.Toast("뺄 사람을 명단에서 고르세요"); }
-                else AutoDeploy();
-                return true;
-            }
-            if (by >= by0 + 32 && by < by0 + 58)
-            {
-                // 파트1 — 왼쪽 「용병 배치」 · 오른쪽 「탑승」(안 골랐으면 거느릴 · 탈 수 있는 첫 인물). 원본 인물 메뉴의 차례 2 · 4.
-                if (host._scene.IsPart1 && bx >= px + DeployW / 2) host.MountDeploy.Toggle(_deployPick ?? host.MountDeploy.FirstRider(roster));
-                else if (host._scene.IsPart1) host.MercDeploy.Toggle(_deployPick ?? host.MercDeploy.FirstLeader(roster));
-                else ToggleDeployLegion();
-                return true;
-            }
-            if (by >= by0 + 64 && by < by0 + 92) { FinishDeploy(); return true; }
+            int by0 = listBottom + 8 + (host.Pad.Active && host.Pad.Connected ? 18 : 0);
+            if (by >= by0 && by < by0 + 28) { if (bx < px + DeployW / 2) AutoDeploy(); else FinishDeploy(); }
             return true;
         }
 
@@ -433,7 +409,7 @@ internal sealed unsafe partial class BattleScene
     }
 
     /// <summary>
-    /// 배치 중 오른쪽 단추 — 명단 줄 위면 그 인물의 메뉴(「배치 취소」 · 「탑승」, <see cref="DeployContextMenu"/>)를 연다.
+    /// 배치 중 오른쪽 단추 — 명단 줄 위면 그 인물의 메뉴(「배치 취소」 · 「용병 배치」 · 「탑승」, <see cref="DeployContextMenu"/>)를 연다.
     /// 메뉴가 떠 있으면 닫는다(다른 줄 위면 그 줄로 다시 연다). 명단 밖이면 false(부른 쪽이 고른 사람을 놓는다).
     /// </summary>
     internal bool OnDeployRightClick(int bx, int by)
@@ -559,46 +535,19 @@ internal sealed unsafe partial class BattleScene
         {
             // 지금 할 일 한 줄 — 명단에서는 고르기, 칸 고르기에서는 세우기.
             string step = _deployCellMode ? $"십자키로 초록 칸 → {host.Pad.Name(PadAction.Confirm)} 세우기 · {host.Pad.Name(PadAction.Cancel)} 돌아가기"
-                                          : $"십자키로 인물 · 단추 → {host.Pad.Name(PadAction.Confirm)}";
+                                          : $"{host.Pad.Name(PadAction.Confirm)} 고르기 · {host.Pad.Name(PadAction.Ring)} 배치취소 · {host.Pad.Name(PadAction.PrevUnit)} "
+                                            + (host._scene.IsPart1 ? $"용병 배치 · {host.Pad.Name(PadAction.NextUnit)} 탑승" : "군단사용");
             host.UiText(step, x + 10, by - 2, 0xFFD0E8D0, 11);
             by += 18;
         }
         string Key(PadAction a) => pad ? $" {host.Pad.Name(a)}" : "";
-        // 「배치취소」 · 「군단사용」은 짚은(또는 고른) 사람에게 쓸 수 있을 때만 밝다 — 판에 선 옮길 수 있는 인물이면 뺄 수 있고,
-        // 군단을 가진 인물이면 켜고 끌 수 있다(사용자 요청 fa-58). 아니면 흐리게. 워드 7 이 꺼진 전투면 군단사용은 늘 흐리다(0x100e257c).
-        var who = _deployPick ?? (pad && roster.Count > 0 ? roster[DeployRowFocus(roster.Count)] : null);
-        bool canUnplace = who != null && DeployMovable(who) && who.OnField;
         bool part1 = host._scene.IsPart1;
-        bool canLegion = part1 ? host.MercDeploy.Open || host.MercDeploy.CannotLead(who ?? host.MercDeploy.FirstLeader(roster)) == null
-                               : _deployLegionsAllowed && who != null && DeployHasLegion(who);
-        const uint OffBg = 0xFF182238, OffInk = 0xFF707070;
-        Button(x + 8, by, DeployW / 2 - 12, 26, "배치취소" + Key(PadAction.Ring), canUnplace ? StatusScreen.HeadBg : OffBg, canUnplace ? White : OffInk);
-        Button(x + DeployW / 2 + 4, by, DeployW / 2 - 12, 26, "자동배치" + Key(PadAction.Rest), StatusScreen.HeadBg, White);
-        string legionLabel = part1 ? (host.MercDeploy.Forbidden ? "용병 금지" : host.MercDeploy.Open ? "용병 배치: 닫기" : "용병 배치")   // 원본 낱말 10 ≠ 0 → 「용병 금지」(0x100947fa)
-                           : who != null && DeployHasLegion(who) ? (_deployNoLegion.Contains(who) ? "군단사용: 끔" : "군단사용: 켬") : "군단사용";
-        if (part1)
-        {
-            // 파트1 — 한 줄을 둘로: 「용병 배치」 · 「탑승」(원본 인물 메뉴 차례 2 · 4, 낱말 9 ≠ 0 이면 「탑승 금지」 0x1011c2bc).
-            var mount = host.MountDeploy;
-            bool canMount = mount.Open || mount.CannotRide(who ?? mount.FirstRider(roster)) == null;
-            string mountLabel = mount.Forbidden ? "탑승 금지" : mount.Open ? "탑승: 닫기" : "탑승";
-            if (host.MercDeploy.Open) legionLabel = "용병: 닫기";
-            Button(x + 8, by + 32, DeployW / 2 - 12, 26, legionLabel + Key(PadAction.PrevUnit), canLegion ? StatusScreen.HeadBg : OffBg, canLegion ? White : OffInk);
-            Button(x + DeployW / 2 + 4, by + 32, DeployW / 2 - 12, 26, mountLabel + Key(PadAction.NextUnit), canMount ? StatusScreen.HeadBg : OffBg, canMount ? White : OffInk);
-        }
-        else Button(x + 8, by + 32, DeployW - 16, 26, legionLabel + Key(PadAction.PrevUnit), canLegion ? StatusScreen.HeadBg : OffBg, canLegion ? White : OffInk);
-        Button(x + 8, by + 64, DeployW - 16, 28, pad ? "배치종료" + Key(PadAction.System) : "배치종료 (Enter)", 0xFF2A6A3A, White, border: true);
+        Button(x + 8, by, DeployW / 2 - 12, 28, "자동배치" + Key(PadAction.Rest), StatusScreen.HeadBg, White);
+        Button(x + DeployW / 2 + 4, by, DeployW / 2 - 12, 28, pad ? "배치종료" + Key(PadAction.System) : "배치종료 (Enter)", 0xFF2A6A3A, White, border: true);
         // 패드가 단추를 짚고 있으면 그 단추에 테.
         if (pad && !_deployCellMode && _deployFocus >= roster.Count)
         {
-            var (fx0, fy0, fw, fh) = (_deployFocus - roster.Count) switch
-            {
-                0 => (x + 8, by, DeployW / 2 - 12, 26),
-                1 => (x + DeployW / 2 + 4, by, DeployW / 2 - 12, 26),
-                2 => (x + 8, by + 32, DeployW - 16, 26),
-                _ => (x + 8, by + 64, DeployW - 16, 28),
-            };
-            Focus(fx0, fy0, fw, fh);
+            Focus(_deployFocus == roster.Count ? x + 8 : x + DeployW / 2 + 4, by, DeployW / 2 - 12, 28);
         }
 
         // 고른 사람은 발밑에 표시
