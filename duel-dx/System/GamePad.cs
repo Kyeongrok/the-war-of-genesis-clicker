@@ -362,8 +362,10 @@ internal sealed partial class GamePad(GameWindow host)
                 return;
             }
             if (btl._deployCellMode) SnapByPad(pressed, now);
-            else if ((pressed & Up) != 0) btl.DeployFocusMove(-1);
-            else if ((pressed & Down) != 0) btl.DeployFocusMove(1);
+            else if ((pressed & Up) != 0) btl.DeployFocusMove(0, -1);
+            else if ((pressed & Down) != 0) btl.DeployFocusMove(0, 1);
+            else if ((pressed & Left) != 0) btl.DeployFocusMove(-1, 0);
+            else if ((pressed & Right) != 0) btl.DeployFocusMove(1, 0);
             if ((pressed & _map[PadAction.Confirm]) != 0)
             {
                 if (btl._deployCellMode) PostMouse(Win32.WM_LBUTTONDOWN);

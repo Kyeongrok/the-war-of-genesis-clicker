@@ -52,12 +52,22 @@ internal sealed unsafe partial class BattleScene
     /// <summary>패드로 인물을 고른 뒤 <b>세울 칸을 고르는 중</b>인지 — 십자키가 초록 칸 사이를 옮기고 A 가 세운다, B 는 명단으로.</summary>
     internal bool _deployCellMode;
 
-    /// <summary>패드 — 명단 줄을 위 · 아래로. 끝에서 반대쪽으로 돈다.</summary>
-    internal void DeployFocusMove(int step)
+    /// <summary>패드 — 명단 칸(3열) · 단추를 십자키로. 위 · 아래는 줄, 왼 · 오른은 옆 칸, 끝에서 반대쪽으로 돈다.</summary>
+    internal void DeployFocusMove(int dx, int dy)
     {
         var roster = DeployRoster();
-        int count = roster.Count + DeployButtons;
-        _deployFocus = ((_deployFocus + step) % count + count) % count;
+        int people = roster.Count, count = people + DeployButtons, at = Math.Clamp(_deployFocus, 0, count - 1);
+        if (at >= people)
+        {
+            int button = at - people;
+            if (dx != 0) at = people + (button switch { 0 => 1, 1 => 0, _ => button });   // 배치취소 ↔ 자동배치
+            else if (dy > 0) at = button switch { 0 or 1 => people + 2, 2 => people + 3, _ => 0 };
+            else at = button switch { 0 or 1 => people > 0 ? people - 1 : people + 3, 2 => people, _ => people + 2 };
+        }
+        else if (dx != 0) at = ((at + dx) % people + people) % people;
+        else if (dy > 0) at = at + DeployCols < people ? at + DeployCols : at / DeployCols < (people - 1) / DeployCols ? people - 1 : people;
+        else at = at >= DeployCols ? at - DeployCols : count - 1;
+        _deployFocus = at;
         if (_deployFocus >= roster.Count) return;
         _deployLastRow = _deployFocus;
         // 짚은 인물이 판에 서 있으면 카메라가 그 인물을 잡는다(사용자 요청 fa-54) — 명단만 봐서는 어디 선 누구인지 알 수 없었다.
@@ -154,11 +164,26 @@ internal sealed unsafe partial class BattleScene
     }
 
     internal const uint DeployLayer = 0x14C83C;          // 층 13 초록 (20,200,60)
-    internal const int DeployW = 244, DeployTop = 34;
+    internal const int DeployW = 398, DeployTop = 34;
 
-    /// <summary>명단 한 줄 높이 — 초상화가 보이게 36, 사람이 많아 창이 화면 밑으로 넘치면 24 까지 줄인다(fa-92).</summary>
+    /// <summary>명단은 3열로 놓는다 — 한 줄에 한 사람이면 10명일 때 창이 화면 높이를 다 썼다(사용자 요청 fa-99).</summary>
+    internal const int DeployCols = 3, DeployCellW = (DeployW - 8) / DeployCols;
+
+    /// <summary>명단 줄 수(한 줄에 <see cref="DeployCols"/> 명).</summary>
+    internal static int DeployRows(int rosterCount) => (rosterCount + DeployCols - 1) / DeployCols;
+
+    /// <summary>그 자리의 명단 번호 — 명단 밖이면 −1.</summary>
+    internal int DeployRosterAt(int bx, int by, int rosterCount)
+    {
+        var (px, py) = DeployPanel();
+        if (bx < px + 4 || bx >= px + 4 + DeployCols * DeployCellW || by < py + DeployTop) return -1;
+        int i = (by - py - DeployTop) / DeployRowH(rosterCount) * DeployCols + (bx - px - 4) / DeployCellW;
+        return i < rosterCount ? i : -1;
+    }
+
+    /// <summary>명단 한 줄 높이 — 초상화 옆에 이름 · 상태 두 줄이 들게 38, 사람이 많아 창이 화면 밑으로 넘치면 30 까지 줄인다(fa-92).</summary>
     internal int DeployRowH(int rosterCount) =>
-        Math.Clamp((host.ViewHeight - GridTop - 24 - DeployTop - 126) / Math.Max(1, rosterCount), 24, 36);
+        Math.Clamp((host.ViewHeight - GridTop - 24 - DeployTop - 126) / Math.Max(1, DeployRows(rosterCount)), 30, 38);
 
     /// <summary>명단 — 내가 움직이는 사람(편 4) 가운데 군단 부하가 아닌 이. Btl 에 박힌 사람(고정)이 앞.</summary>
     /// <remarks>파트1 용병과 탈것 위의 탄 이(판 밖에서 기다린다 — 줄은 탈것 유닛이 탄 이 이름으로 보인다)는 안 든다(파트2 는 늘 빈 집합).</remarks>
@@ -330,7 +355,7 @@ internal sealed unsafe partial class BattleScene
     }
 
     /// <summary>배치 창 높이 — 명단 줄 수와 패드 안내 줄에 따라.</summary>
-    internal int DeployPanelHeight() => DeployTop + DeployRoster().Count * DeployRowH(DeployRoster().Count) + 108 + (host.Pad.Active && host.Pad.Connected ? 18 : 0);
+    internal int DeployPanelHeight() => DeployTop + DeployRows(DeployRoster().Count) * DeployRowH(DeployRoster().Count) + 108 + (host.Pad.Active && host.Pad.Connected ? 18 : 0);
 
     /// <summary>
     /// 배치 창 자리 — 기본은 왼쪽 위(fa-92), 머리줄을 끌면 옮긴 만큼(<see cref="_deployPanelShift"/>, 화면 기준). 늘 보이는 영역 안에 둔다.
@@ -366,13 +391,12 @@ internal sealed unsafe partial class BattleScene
         if (host._scene.IsPart1 && host.MountDeploy.OnClick(bx, by)) return true;  // 「탑승」 탈것 창
         var roster = DeployRoster();
         var (px, py) = DeployPanel();
-        int rowH = DeployRowH(roster.Count), listBottom = py + DeployTop + roster.Count * rowH;
+        int rowH = DeployRowH(roster.Count), listBottom = py + DeployTop + DeployRows(roster.Count) * rowH;
         if (bx >= px && bx < px + DeployW && by >= py && by < listBottom + 142)
         {
-            int row = (by - py - DeployTop) / rowH;
-            if (by >= py + DeployTop && row >= 0 && row < roster.Count)
+            if (DeployRosterAt(bx, by, roster.Count) is var at and >= 0)
             {
-                var u = roster[row];
+                var u = roster[at];
                 if (host.MercDeploy.Open && host._scene.IsPart1) { host.MercDeploy.OpenFor(u); if (DeployMovable(u)) _deployPick = u; return true; }
                 if (host.MountDeploy.Open && host._scene.IsPart1) { if (DeployMovable(u)) _deployPick = u; host.MountDeploy.OpenFor(u); return true; }
                 if (!DeployMovable(u)) host.Toast($"{host.UnitName(Array.IndexOf(host._units, u))} — 이 전투에 고정된 인물(Entry)입니다");
@@ -418,11 +442,9 @@ internal sealed unsafe partial class BattleScene
         bool was = menu.Open;
         menu.Close();
         var roster = DeployRoster();
-        var (px, py) = DeployPanel();
-        int row = (by - py - DeployTop) / DeployRowH(roster.Count);
-        if (bx >= px && bx < px + DeployW && by >= py + DeployTop && row >= 0 && row < roster.Count)
+        if (DeployRosterAt(bx, by, roster.Count) is var at and >= 0)
         {
-            menu.OpenAt(roster[row], bx, by);
+            menu.OpenAt(roster[at], bx, by);
             return true;
         }
         return was;
@@ -486,7 +508,7 @@ internal sealed unsafe partial class BattleScene
         var (x, y) = DeployPanel();
         bool pad = host.Pad.Active && host.Pad.Connected;
         int h = DeployPanelHeight(), rowH = DeployRowH(roster.Count);
-        int faceSize = rowH - 6, nameX = 8 + faceSize + 8, textDy = (rowH - 24) / 2;
+        int faceSize = rowH - 6, nameX = 3 + faceSize + 5, textDy = (rowH - 30) / 2;
         host.UiFill(x, y, DeployW, h, StatusScreen.PanelBg);
         host.UiStroke(x, y, DeployW, h, StatusScreen.BoxLine);
         host.UiFill(x, y, DeployW, 26, StatusScreen.HeadBg);
@@ -499,12 +521,12 @@ internal sealed unsafe partial class BattleScene
         for (int i = 0; i < roster.Count; i++)
         {
             var u = roster[i];
-            int ry = y + DeployTop + i * rowH;
+            int rx = x + 4 + i % DeployCols * DeployCellW, ry = y + DeployTop + i / DeployCols * rowH;
             bool fixedHere = !DeployMovable(u);
-            if (u == _deployPick) host.UiFill(x + 4, ry - 2, DeployW - 8, rowH - 2, 0xFF2A4A8A);
+            if (u == _deployPick) host.UiFill(rx, ry - 2, DeployCellW - 2, rowH - 2, 0xFF2A4A8A);
             // 패드가 짚은 줄 — 커서 테와 같은 색의 둥근 테(칸 고르기 중에는 고른 인물 줄에 그대로).
-            if (pad && i == _deployFocus && !_deployCellMode) Focus(x + 4, ry - 2, DeployW - 8, rowH - 2);
-            if (host.DeployMenu.Who == u) host.UiStroke(x + 4, ry - 2, DeployW - 8, rowH - 2, GamePad.FocusColor);   // 우클릭 메뉴를 연 줄
+            if (pad && i == _deployFocus && !_deployCellMode) Focus(rx, ry - 2, DeployCellW - 2, rowH - 2);
+            if (host.DeployMenu.Who == u) host.UiStroke(rx, ry - 2, DeployCellW - 2, rowH - 2, GamePad.FocusColor);   // 우클릭 메뉴를 연 줄
             // 파트1 탄 인물 — 줄은 탈것 유닛이지만 이름은 탄 사람, 뒤에 탈것 이름.
             int mountChr = host._scene.IsPart1 ? host.MountDeploy.MountOf(u) : 0;
             var shownUnit = mountChr > 0 ? host.MountDeploy.Person(u) : u;
@@ -512,29 +534,32 @@ internal sealed unsafe partial class BattleScene
             uint colour = fixedHere ? FixedColor : u.OnField ? White : UnplacedColor;
             // 줄 머리의 초상화 — 테두리 색이 상태다: 초록 = 판에 섰다, 주황 = 아직, 회색 = 고정(fa-92).
             uint frame = fixedHere ? FixedColor : u.OnField ? PlacedColor : UnplacedColor;
-            DrawFaceBox(shownUnit, x + 8, ry, faceSize, frame);
+            DrawFaceBox(shownUnit, rx + 3, ry, faceSize, frame);
             // 이름 뒤에 붙는 것 — 군단 · 파트1 용병 수 · 파트1 탄 탈것.
             string extra = DeployHasLegion(u) && !_deployNoLegion.Contains(u) ? "군단"
                          : host._scene.IsPart1 && host.MercDeploy.CountOf(u) is > 0 and var mercs ? $"용병 {mercs}"
                          : mountChr > 0 && u.Data is { } mc ? db.T(mc.NameId) : "";
             string tag = fixedHere ? "고정" : u.OnField ? "배치됨" : "미배치";
             uint tagColor = fixedHere ? 0xFFFFE070 : u.OnField ? PlacedColor : UnplacedColor;
-            var (_, tw, _) = host.UiGetText(tag, tagColor);
-            host.UiText(tag, x + DeployW - 12 - tw, ry + 2 + textDy, tagColor);
-            // 이름이 길면(프랑소와즈 사강) 글자를 줄여 뒤에 붙는 것이 「배치됨」과 겹치지 않게(fa-90).
-            float nameSize = 13;
-            int room = DeployW - 12 - tw - nameX - 6 - (extra.Length > 0 ? host.UiGetText(extra, White, 11).W + 4 : 0);
-            while (nameSize > 9 && host.UiGetText(name, colour, nameSize).W > room) nameSize -= 0.5f;
-            host.UiText(name, x + nameX, ry + 2 + textDy + (int)((13 - nameSize) / 2), colour, nameSize);
-            if (extra.Length > 0) host.UiText(extra, x + nameX + 4 + host.UiGetText(name, colour, nameSize).W, ry + 3 + textDy, mountChr > 0 ? 0xFFFFC070 : 0xFF80D0FF, 11);
+            // 칸 = 초상화, 오른쪽 위 이름 · 아래 상태와 뒤에 붙는 것. 길면(발라 디 에빌 아이) 글자를 줄여 옆 칸을 안 넘게 한다.
+            int room = DeployCellW - nameX - 4;
+            float Fit(string text, float size, int width) { while (size > 8 && host.UiGetText(text, White, size).W > width) size -= 0.5f; return size; }
+            float nameSize = Fit(name, 13, room);
+            host.UiText(name, rx + nameX, ry - 1 + textDy + (int)((13 - nameSize) / 2), colour, nameSize);
+            host.UiText(tag, rx + nameX, ry + 15 + textDy, tagColor, 10);
+            if (extra.Length > 0)
+            {
+                int tw = host.UiGetText(tag, tagColor, 10).W + 4;
+                host.UiText(extra, rx + nameX + tw, ry + 15 + textDy, mountChr > 0 ? 0xFFFFC070 : 0xFF80D0FF, Fit(extra, 10, room - tw));
+            }
         }
 
-        int by = y + DeployTop + roster.Count * rowH + 8;
+        int by = y + DeployTop + DeployRows(roster.Count) * rowH + 8;
         if (pad)
         {
             // 지금 할 일 한 줄 — 명단에서는 고르기, 칸 고르기에서는 세우기.
             string step = _deployCellMode ? $"십자키로 초록 칸 → {host.Pad.Name(PadAction.Confirm)} 세우기 · {host.Pad.Name(PadAction.Cancel)} 돌아가기"
-                                          : $"십자키 위 · 아래로 인물 · 단추 → {host.Pad.Name(PadAction.Confirm)}";
+                                          : $"십자키로 인물 · 단추 → {host.Pad.Name(PadAction.Confirm)}";
             host.UiText(step, x + 10, by - 2, 0xFFD0E8D0, 11);
             by += 18;
         }

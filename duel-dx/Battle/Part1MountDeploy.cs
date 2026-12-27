@@ -228,7 +228,7 @@ internal sealed class Part1MountDeploy(GameWindow host)
     {
         var (px, py) = host.Btl.DeployPanel();
         // 배치 창을 왼쪽 끝으로 끌어 놓았으면 오른쪽에 붙인다(fa-73).
-        return (px - PanelW - 8 >= host._camX ? px - PanelW - 8 : px + BattleScene.DeployW + 8, py);
+        return (px - PanelW - 8 >= host._camX ? px - PanelW - 8 : Math.Min(px + BattleScene.DeployW + 8, host._camX + host.ViewWidth - PanelW), py);
     }
 
     private int PanelH(int poolCount) => ListTop + Math.Max(1, poolCount) * RowH + 44;
