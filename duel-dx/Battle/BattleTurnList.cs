@@ -14,9 +14,9 @@ using static DuelDx.GameWindow;
 /// </remarks>
 internal sealed class BattleTurnList(GameWindow host)
 {
-    private const int W = 138, HeaderH = 17, RowH = 28, FaceSize = 25;
+    private const int W = 138, HeaderH = 17, RowH = 31, FaceSize = 25;
 
-    private const uint NowColor = 0xFFFFE070, ReadyColor = 0xFF70E090, WaitColor = 0xFF8090B0, StuckColor = 0xFFFF7060;
+    private const uint NowColor = 0xFFFFE070, ReadyColor = 0xFF70E090, WaitColor = 0xFF8090B0, StuckColor = 0xFFFF7060, ExpColor = 0xFFF0C060;
 
     /// <summary>접어 두었나 — 머리 줄만 남긴다. 설정 파일에 남는다.</summary>
     internal bool Folded = UserSettings.Current.TurnListFolded;
@@ -46,6 +46,16 @@ internal sealed class BattleTurnList(GameWindow host)
         int gain = u.Stp + (u.HasStatus(38) ? u.Status(38) : 0);
         if (u.Tp >= u.MaxTp) return 1;
         return gain <= 0 ? int.MaxValue : (u.MaxTp - u.Tp + gain - 1) / gain;
+    }
+
+    /// <summary>
+    /// 레벨과 다음 레벨까지 찬 경험치(0~100) — 발밑 레벨 동그라미와 같은 값. 두 파트 다 100 마다 한 레벨이고,
+    /// 파트1 은 유닛 자료가 아니라 파트1 진행의 누적 경험치에 있다(<see cref="BattleScene.GrantPart1Exp"/>). 모르면 null.
+    /// </summary>
+    private (int Level, int Exp)? Growth(UnitState u)
+    {
+        if (host._scene.IsPart1) return host.Btl.Part1.Fighter(u)?.Chr is { } p ? (p.Level, p.Experience % 100) : null;
+        return u.Data is { } c ? (c.Level, Math.Clamp(c.CumExp - c.Level * 100, 0, 100)) : null;
     }
 
     /// <summary>목록을 눌렀으면 true — 밑의 판으로 안 내려보낸다.</summary>
@@ -107,6 +117,18 @@ internal sealed class BattleTurnList(GameWindow host)
             // 파트1 탈것을 탄 인물은 탄 사람의 얼굴 · 이름으로.
             var person = host._scene.IsPart1 ? host.MountDeploy.Person(u) : u;
             host.Btl.DrawFaceBox(person, x + 4, ry + 1, FaceSize, colour, border: 1);
+            // 초상화 오른쪽 아래 가장자리에 레벨, 초상화 밑에 경험치 얇은 줄(사용자 요청 fa-96).
+            if (Growth(person) is var (level, exp))
+            {
+                string lv = level.ToString();
+                // 네모를 깔면 얼굴을 반쯤 가려 검은 외곽선만 두른다.
+                var (lw, lh) = (host.UiGetText(lv, White, 8).W, host.UiGetText(lv, White, 8).H);
+                int bx = x + 4 + FaceSize - lw, by = ry + 1 + FaceSize - lh + 1;
+                foreach (var (dx, dy) in (ReadOnlySpan<(int, int)>)[(-1, 0), (1, 0), (0, -1), (0, 1)]) host.UiText(lv, bx + dx, by + dy, 0xFF000000, 8);
+                host.UiText(lv, bx, by, White, 8);
+                host.UiFill(x + 4, ry + 1 + FaceSize + 1, FaceSize, 2, 0xFF404040);
+                if (exp > 0) host.UiFill(x + 4, ry + 1 + FaceSize + 1, Math.Max(1, FaceSize * exp / 100), 2, ExpColor);
+            }
             int tx = x + 4 + FaceSize + 5, room = x + W - 5 - tx;
             string name = person.Data is { } c && host._db is { } db ? db.T(c.NameId) : host.UnitName(Array.IndexOf(host._units, person));
             float size = 11;
