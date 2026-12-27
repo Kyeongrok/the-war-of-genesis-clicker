@@ -1306,6 +1306,7 @@ internal sealed unsafe partial class GameWindow : IDisposable
         if (CharEditScr.OnClick(bx, by)) return;       // 도구 > 캐릭터 에디터
         if (TuningScr.OnTuningClick(bx, by)) return;   // 모드 > 조정 창은 어느 화면 위에서든 먼저 받는다
         if (MiniMap.OnClick(bx, by)) return;           // 미니맵(접기 단추 · 누른 자리로 카메라)
+        if (TurnList.OnClick(bx, by)) return;          // 차례 목록(접기 단추 · 줄)
         if (Btl.OnChestListClick(bx, by)) return;      // 상자 목록의 접기 단추
         if (_afterFadeOut != null) return;     // 장면을 떠나는 페이드 동안은 입력을 안 받는다
         if (SceneFading && !Mos._mosesOpen && !FieldOpen && !TitleScr._titleOpen) return;   // 전투 시작·끝 페이드 동안은 입력을 안 받는다
@@ -1660,6 +1661,7 @@ internal sealed unsafe partial class GameWindow : IDisposable
         Btl.DrawHud();
         MiniMap.Draw();                           // 왼쪽 위 미니맵 — 상자 목록은 그 아래로 쌓인다
         Btl.DrawChestList();
+        TurnList.Draw();                          // 상자 목록 아래 — 내 인물들의 차례(fa-94)
         Btl.DrawRing();
         Btl.DrawAbilityMenu();
         Btl.DrawItemMenu();

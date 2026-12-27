@@ -379,7 +379,9 @@ internal sealed class TimedHit(GameWindow host)
         int gw = sizes.Max(m => m.W), gh = sizes.Sum(m => m.H + 2) - 2;
         int top = y - Cap - 8 - gh - 4;
         // 전투 판의 미니맵(왼쪽 위, 위에 그린다)과 겹치면 미니맵 오른쪽으로 비킨다(사용자 요청 fa-74 — btl 20023 (3,10)에서 왼쪽이 가렸다).
-        if (_unit != null && host.MiniMap.Box is var (mx, my, mw, mh))
+        // 차례 목록(fa-94)도 같은 왼쪽에 있어 함께 비킨다.
+        foreach (var hud in new[] { host.MiniMap.Box, host.TurnList.Box })
+        if (_unit != null && hud is var (mx, my, mw, mh))
         {
             int left = Math.Min(x, cx - gw / 2) - 8, right = left + Math.Max(BarW, gw) + 16, bottom = y + BarH + 10 + 30;
             if (left < mx + mw && right > mx && top - 4 < my + mh && bottom > my)

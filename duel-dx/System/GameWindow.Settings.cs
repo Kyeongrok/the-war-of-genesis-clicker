@@ -62,6 +62,7 @@ namespace DuelDx;
 /// <param name="Part1ButtonsX">파트1 지도 오른쪽 단추 상자의 자리(지도 화면 왼위에서 가운데 x · 위 y, −1 = 처음 자리 오른위) — 머리줄을 끌어 옮긴다(사용자 요청).</param>
 /// <param name="QuickCast">모드 &gt; 편의성 &gt; 빠른 주문 시전 — 마법(준비 2·3·5·6)을 쓰기 전 시전 동작과 마법진을 두 배 빠르게 틀지(원본에 없음, 사용자 요청, 기본 끔, BattleScene.CastRate). 기술 이펙트는 그대로.</param>
 /// <param name="Part1PrivateerDays">모드 &gt; 일반 &gt; 사략해적 일수 +10 — 파트1 챕터 4 · 5(사략해적)의 지도 턴 한도를 10 일 늘릴지(버그 리포트 #143, 기본 끔, Part1ChapterScreen.DayLimit).</param>
+/// <param name="TurnListFolded">전투 화면 왼쪽 차례 목록을 접어 두었나 — 기본은 폄(fa-94, BattleTurnList).</param>
 internal sealed record UserSettings(bool AllyAi = true, bool ShowGrid = false, bool ShowGauges = false, int ZoomPercent = 0,
                                     int ViewW = 1280, int ViewH = 960, bool ShowHints = true, bool ShowLevelUp = true,
                                     bool DropExpOnJobChange = false, bool ShowStatusBar = false, int GameSpeed = 100,
@@ -81,7 +82,7 @@ internal sealed record UserSettings(bool AllyAi = true, bool ShowGrid = false, b
                                     bool BrightCellFill = true, bool RangeOutline = false, bool Part1FieldMarks = true,
                                     bool TemperatureDisplay = true, bool TalkWaits = false, bool Part1TurnButtons = true,
                                     string FontFace = "", bool Part1PrivateerDays = false, bool Part1CoverGhost = true, bool Part1MoveCandidates = true, bool Part1AskEndTurn = true, bool QuickCast = false,
-                                    int Part1ButtonsX = -1, int Part1ButtonsY = -1)
+                                    int Part1ButtonsX = -1, int Part1ButtonsY = -1, bool TurnListFolded = false)
 {
     internal static string FilePath => UserDataFolder.File("settings.json");
 

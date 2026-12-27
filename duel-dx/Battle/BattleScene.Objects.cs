@@ -1067,10 +1067,14 @@ internal sealed unsafe partial class BattleScene
         return false;
     }
 
+    /// <summary>차례 목록을 이만큼 아래로 내린다 — 상자 목록이 안 떠 있으면 0.</summary>
+    internal int ChestListHeight { get; private set; }
+
     internal void DrawChestList()
     {
         _chestFoldButton = null;
         _chestRows.Clear();
+        ChestListHeight = 0;
         if (!host._showChestContents || !host._battleLoaded || host.Mos._mosesOpen || host.FieldOpen || host.TitleScr._titleOpen || host.EpisodesScr._episodesOpen || host._db is not { } db) return;
         // 파트1 판은 절 A 의 Obt 상자(Part1MapObjects) — 파트2 물체 목록은 비어 있다(사용자 보고: 20089 에 상자가 있는데 「상자 없음」).
         var rows = host._scene.IsPart1
@@ -1095,6 +1099,7 @@ internal sealed unsafe partial class BattleScene
         // 오른쪽 위에 접기 단추(− 접기 · + 펴기) 자리를 남긴다.
         int w = Math.Max(lines.Max(l => host.UiGetText(l.Text, l.Color, 12).W) + 12, host.UiGetText(lines[0].Text, lines[0].Color, 12).W + 40), lineH = 17;
         host.UiFill(x - 4, y - 3, w, lines.Count * lineH + 6, 0xB0000000);
+        ChestListHeight = lines.Count * lineH + 9;
         // 상자 줄 — 마우스가 올라가면 밝게, 누르면 그 상자를 비춘다(OnChestListClick).
         if (!_chestListFolded)
             for (int i = 0; i < rows.Count; i++)

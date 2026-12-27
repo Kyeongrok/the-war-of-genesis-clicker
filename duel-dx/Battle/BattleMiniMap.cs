@@ -43,12 +43,14 @@ internal sealed class BattleMiniMap(GameWindow host)
     internal (int X, int Y, int W, int H)? Box => _box;
 
     /// <summary>미니맵을 띄울 때인가 — 창 · 배치 · 대사 · 모세스 · 결과 따위가 떠 있으면 숨긴다.</summary>
-    private bool Visible =>
-        host._battleLoaded && host.BoardIsMap && host._map != null && !host._loading
+    private bool Visible => HudVisible && host._map != null && (host.Btl.CamMaxX > 0 || host.CamMax > 0);
+
+    /// <summary>왼쪽 도움 창(미니맵 · 차례 목록)을 띄울 때인가 — 판을 덮는 것이 없는 전투 중.</summary>
+    internal bool HudVisible =>
+        host._battleLoaded && host.BoardIsMap && !host._loading
         && !host.BattleCovered && !host.ProgressScr._progressOpen && !host.Cut.Showing
         && !host.Btl._deployOpen && !host.Btl.EventsBusy && host.Btl._outcome.Length == 0 && !host.Btl.LevelUpOpen
-        && host._statusUnit < 0 && !host.Sys.SystemOpen && !host.Part1PickOpen
-        && (host.Btl.CamMaxX > 0 || host.CamMax > 0);
+        && host._statusUnit < 0 && !host.Sys.SystemOpen && !host.Part1PickOpen;
 
     /// <summary>판 좌표 (bx, by) 가 미니맵 위인가 — 가장자리 스크롤이 미니맵 위에서는 안 밀게 쓴다.</summary>
     internal bool Contains(int bx, int by) => _box is var (x, y, w, h) && bx >= x && bx < x + w && by >= y && by < y + h;

@@ -460,6 +460,25 @@ internal sealed unsafe partial class BattleScene
         host._faces.TryGetValue(u.ChrCode, out var face) ? face
         : u.Data is { FaceId: > 0 } c ? host.UiFor(c.FaceId)?.FrameAt(0, 0) : null;
 
+    /// <summary>테두리 두른 초상화 네모 — 배치 명단 · 차례 목록이 같이 쓴다. 비율을 지켜 가운데에, 새 UI 에서는 창과 같은 층에.</summary>
+    internal void DrawFaceBox(UnitState u, int x, int y, int size, uint frame)
+    {
+        host.UiFill(x, y, size, size, 0xFF101828);
+        if (DeployFace(u) is { W: > 0, H: > 0 } f)
+        {
+            int inner = size - 4;
+            if (!host._hiResUi) host.BlitScaled(f, x + 2, y + 2, inner, inner);
+            else
+            {
+                double scale = Math.Min((double)inner / f.W, (double)inner / f.H);
+                int dw = Math.Max(1, (int)(f.W * scale)), dh = Math.Max(1, (int)(f.H * scale));
+                host.Hi.DrawImage(f.Px, f.W, f.W, f.H, x + 2 + (inner - dw) / 2, y + 2 + (inner - dh) / 2, dw, dh);
+            }
+        }
+        host.UiStroke(x, y, size, size, frame);
+        host.UiStroke(x + 1, y + 1, size - 2, size - 2, frame);
+    }
+
     internal void DrawDeployPanel()
     {
         if (!_deployOpen || host._db is not { } db) return;
@@ -494,10 +513,7 @@ internal sealed unsafe partial class BattleScene
             uint colour = fixedHere ? FixedColor : u.OnField ? White : UnplacedColor;
             // 줄 머리의 초상화 — 테두리 색이 상태다: 초록 = 판에 섰다, 주황 = 아직, 회색 = 고정(fa-92).
             uint frame = fixedHere ? FixedColor : u.OnField ? PlacedColor : UnplacedColor;
-            host.UiFill(x + 8, ry, faceSize, faceSize, 0xFF101828);
-            if (DeployFace(shownUnit) is { } face) DrawFace(face, x + 10, ry + 2, faceSize - 4);
-            host.UiStroke(x + 8, ry, faceSize, faceSize, frame);
-            host.UiStroke(x + 9, ry + 1, faceSize - 2, faceSize - 2, frame);
+            DrawFaceBox(shownUnit, x + 8, ry, faceSize, frame);
             // 이름 뒤에 붙는 것 — 군단 · 파트1 용병 수 · 파트1 탄 탈것.
             string extra = DeployHasLegion(u) && !_deployNoLegion.Contains(u) ? "군단"
                          : host._scene.IsPart1 && host.MercDeploy.CountOf(u) is > 0 and var mercs ? $"용병 {mercs}"
@@ -570,16 +586,6 @@ internal sealed unsafe partial class BattleScene
         if (part1) host.MercDeploy.Draw();   // 「용병 배치」 칸 창 — 배치 창 아래
         if (part1) host.MountDeploy.Draw();  // 「탑승」 탈것 창 — 같은 자리(하나만 열린다)
         host.DeployMenu.Draw();               // 명단 우클릭 메뉴 — 맨 위
-
-        // 초상화 한 장 — 비율을 지켜 네모 가운데에. 새 UI 에서는 창과 같은 층에.
-        void DrawFace(SpriteFrame f, int fx1, int fy1, int size)
-        {
-            if (!host._hiResUi) { host.BlitScaled(f, fx1, fy1, size, size); return; }
-            if (f.W == 0 || f.H == 0) return;
-            double scale = Math.Min((double)size / f.W, (double)size / f.H);
-            int dw = Math.Max(1, (int)(f.W * scale)), dh = Math.Max(1, (int)(f.H * scale));
-            host.Hi.DrawImage(f.Px, f.W, f.W, f.H, fx1 + (size - dw) / 2, fy1 + (size - dh) / 2, dw, dh);
-        }
 
         // 패드 커서 테 — 새 UI 에서는 창과 같은 층에(판에 그리면 창 밑에 깔린다).
         void Focus(int fx1, int fy1, int fw1, int fh1)
