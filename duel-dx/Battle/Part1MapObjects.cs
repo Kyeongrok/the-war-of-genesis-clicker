@@ -1325,7 +1325,13 @@ internal sealed class Part1MapObjects(GameWindow host)
         }
         else damage = Part1Combat.Damage(power, defense, ft.Resist(element), null, host._rng.Next(32768));
         if (rules.Has(t, 20)) damage *= 2;
-        damage = Math.Max(0, damage);
+        if (damage < 0)   // 음수 저항 — 그만큼 회복(Part1Rules.Resolve 와 같다)
+        {
+            int before = t.Hp;
+            t.Hp = Math.Min(t.MaxHp, t.Hp - damage);
+            if (t.Hp > before) btl.ShowNumber(t, db.T(159), BattleScene.HealColor2, rise: false, count: (before, t.Hp));
+            return;
+        }
         Log($"p1heat hit unit {Array.IndexOf(host._units, t)} chr {t.ChrCode} ({t.Col},{t.Row}) ← {why}: 식 {selector} 세기 {power} 속성 {element} ÷ AC {defense} = {damage} (HP {t.Hp})");
         if (damage == 0) return;
         t.Hp = Math.Max(0, t.Hp - damage);

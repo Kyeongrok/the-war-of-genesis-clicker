@@ -558,7 +558,9 @@ internal sealed class Part1Rules(Func<int, Part1Chr?> load)
         if (BattleScene.Trace && !Quiet)
             File.AppendAllText(Path.Combine(Path.GetTempPath(), "dueldx_trace.log"),
                 $"part1 hit {a.ChrCode} → {t.ChrCode}{(attack != null ? $" {attack.Name}(식 {selector})" : "")}: 세기 {power} ÷ 방어 {defense} = {damage}{(crit ? " 치명" : "")}{(blocked ? " 막음" : "")}{(stance != 0 ? $" 자세 {stance}" : "")} · 명중 {accuracy} → 결과 {result}" + Environment.NewLine);
-        return (Math.Max(0, damage), result, crit);
+        // 저항이 음수인 속성(해파리의 전격)은 그만큼 회복한다 — 원본 0x1003dc30 은 피해가 음수면 HP 를 더한다(최대에서 자름, fg-177).
+        if (damage < 0) return (-damage, 1, false);
+        return (damage, result, crit);
 
         (int, int, bool) Missed(string why, int result = 3)
         {

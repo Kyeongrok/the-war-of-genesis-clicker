@@ -2376,6 +2376,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
         // 파트1 연 · 참은 타격 키의 식으로 친다 — 안내도 첫 키의 식으로 굴린다(fg-121).
         var (hits, landed, why) = RollExpected(a, t, w, Rolls);
         string hitRate = $"명중 {landed * 100 / Rolls}%";
+        if (hits.Count == 0 && host._scene.IsPart1 && Part1.LastHit is { Resist: < 0 }) return "속성을 흡수한다 — 피해 대신 HP 회복";
         if (hits.Count == 0) return aim ? $"{TimedHit.AimGuideFor(AimIsMagic(w))}\n{hitRate}" : null;
         hits.Sort();
         int normal = hits[hits.Count / 2], critical = normal * db.N(23) / 100;
@@ -2582,8 +2583,11 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
         {
             int before = t.Hp;
             t.Hp = Math.Min(t.MaxHp, t.Hp + amount);
-            host.Stats.Heal(a, w, t.Hp - before);
-            host.Actions.Heal(a, w, t.Hp - before);
+            if (!w.IsDamage)   // 속성을 흡수당한 공격(파트1 음수 저항)은 회복 실적이 아니다
+            {
+                host.Stats.Heal(a, w, t.Hp - before);
+                host.Actions.Heal(a, w, t.Hp - before);
+            }
             if (Trace && host._scene.IsPart1)
                 System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dueldx_trace.log"),
                     $"part1 heal {a.ChrCode} → unit {Array.IndexOf(host._units, t)} chr {t.ChrCode} work {w.Id}: +{amount} HP {before} → {t.Hp}/{t.MaxHp}" + Environment.NewLine);

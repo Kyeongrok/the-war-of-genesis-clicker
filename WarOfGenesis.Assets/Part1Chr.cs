@@ -226,6 +226,8 @@ public sealed record Part1Chr(int Code, string Name, string EnglishName, string 
         {
             int w = Widths[i];
             fields[3 + i] = w switch { 1 => b[o], 2 => BitConverter.ToUInt16(b, o), _ => BitConverter.ToInt32(b, o) };
+            // 속성 저항(칸 30~38)은 부호가 있다 — 해파리 전격 · 리치 아이스는 −10(흡수). 부호 없이 읽어 65526 이 되어 번개에 6,500배로 맞고 죽었다(fg-177).
+            if (3 + i is >= 30 and <= 38) fields[3 + i] = (short)fields[3 + i];
             o += w;
         }
         var abilities = new List<(int, int)>();

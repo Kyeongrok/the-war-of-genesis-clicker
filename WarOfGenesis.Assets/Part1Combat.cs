@@ -299,8 +299,8 @@ public sealed record Part1Fighter(Part1Chr Chr, Part1Item?[] Equipment)
     /// <summary>장비 보정 206(RANGE) 합 — 사거리 갈래 2 가 무기 사거리에 더한다(<c>0x1009e180(0xce)</c>).</summary>
     public int RangeBonus => EquipBonus(Part1Bonus.Range);
 
-    /// <summary>속성 1~5 저항(칸 30~34, 10 이 보통) + 장비 보정 — 속성이 없으면 null.</summary>
-    public int? Resist(int element) => element is >= 1 and <= 5 ? Chr.Fields[30 + element - 1] + EquipBonus(Part1Bonus.ResistOf(element)) : null;
+    /// <summary>속성 1~5 저항(칸 30~34, 10 이 보통) + 장비 보정, −10~20 으로 자른다(<c>0x1009ecc0</c>) — 음수면 피해 대신 회복. 속성이 없으면 null.</summary>
+    public int? Resist(int element) => element is >= 1 and <= 5 ? Math.Clamp(Chr.Fields[30 + element - 1] + EquipBonus(Part1Bonus.ResistOf(element)), -10, 20) : null;
 
     /// <summary>어빌리티 77 회피 — 이것이 있어야 회피를 굴린다.</summary>
     public bool CanEvade => Chr.EffectiveLevel(77) >= 0;
