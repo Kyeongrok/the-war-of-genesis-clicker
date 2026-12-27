@@ -41,7 +41,7 @@ internal sealed class Part1MercDeploy(GameWindow host)
 
     internal bool Open => Leader != null;
 
-    internal const int PanelW = BattleScene.DeployW, CellW = 52, CellH = 42, RowH = 24;
+    internal const int PanelW = 220, CellW = 52, CellH = 42, RowH = 24;
 
     /// <summary>판을 새로 세울 때 — 다른 전투면 고른 것을 지운다(RESTART 는 같은 전투라 남긴다).</summary>
     internal void Reset(int sceneId)

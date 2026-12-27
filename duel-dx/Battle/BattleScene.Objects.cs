@@ -1090,6 +1090,8 @@ internal sealed unsafe partial class BattleScene
         foreach (var r in _chestListFolded ? [] : rows)
             lines.Add(($"({r.Col},{r.Row}) {r.What}{(r.Opened ? " — 열었음" : "")}", r.Opened ? 0xFF808080 : White));
         int x = host._camX + 8, y = host._camY + (host._showStatusBar ? GridTop + 4 : 8) + host.MiniMap.StackHeight;   // 미니맵이 떠 있으면 그 아래로
+        // 배치 창도 기본이 왼쪽 위다(fa-92) — 겹치면 그 오른쪽으로 비킨다(밑에 깔리면 배치 창 누르기를 상자 목록이 먹는다).
+        if (_deployOpen && DeployPanel().X < x + 200) x = DeployPanel().X + DeployW + 12;
         // 오른쪽 위에 접기 단추(− 접기 · + 펴기) 자리를 남긴다.
         int w = Math.Max(lines.Max(l => host.UiGetText(l.Text, l.Color, 12).W) + 12, host.UiGetText(lines[0].Text, lines[0].Color, 12).W + 40), lineH = 17;
         host.UiFill(x - 4, y - 3, w, lines.Count * lineH + 6, 0xB0000000);

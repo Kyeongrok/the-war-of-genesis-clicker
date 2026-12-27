@@ -2285,8 +2285,36 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
     /// 거기에 크리티컬 배율(Num 23 — 타이밍 어택의 한 대 크리티컬과 같다)을 건 값을 「크리티컬」로, 맞은 비율을 「명중」으로 보인다(빗나감 · 피함은 안 맞음, 막음은 맞음).
     /// 한 번도 안 맞으면 명중 0% 만. <paramref name="aim"/> 이면 타이밍 명중 띠의 것 — 크리티컬 대신 박자 안내를 첫 줄에 둔다.
     /// </summary>
+    /// <summary>막대에 예상 피해를 보일 대상과 그 work — 한 틀에 막대마다 물으므로 틀마다 한 번만 센다.</summary>
+    private (UnitState Target, WorkData Work)? PreviewTarget()
+    {
+        if (_previewAt != host._lastTime)
+        {
+            _previewAt = host._lastTime;
+            _preview = HoverAttackTarget() is { } hover ? hover : AimedTarget() is { } t && Work(_targetWork) is { } w ? (t, w) : null;
+        }
+        return _preview;
+    }
+
+    private double _previewAt = -1;
+    private (UnitState Target, WorkData Work)? _preview;
+
+    /// <summary>
+    /// 마우스 밑의 적을 누르면 바로 기본 공격으로 칠 수 있을 때(칼 커서 — <see cref="GameWindow.CursorFor"/> · <see cref="QuickAttack"/> 와 같은 판정) 그 적과 기본 공격 —
+    /// E 로 고르지 않아도 깎일 체력이 보이게(사용자 요청 fa-93). 걸어가서 칠 수 있는 적도 든다. 기술을 겨누는 중이거나 창이 떠 있으면 null.
+    /// </summary>
+    private (UnitState Target, WorkData Work)? HoverAttackTarget()
+    {
+        if (_targetWork >= 0 && !_targetIsBasicAttack || _abilityMenu || _ringUnit >= 0 || _deployOpen || _runningEvent >= 0 || !IsPlayerTurn
+            || host.Tlk._talk != null || host._statusUnit >= 0 || host.Sys.SystemOpen || host._mouse.Y < GridTop) return null;
+        var user = host._units[_turn];
+        if (user.IsBusy || user.Data is not { } c || Work(c.BasicWorkId) is not { IsDamage: true } w) return null;
+        int at = host.UnitOrFoeAt(host._mouse.X, host._mouse.Y);
+        return at >= 0 && !host._units[at].IsAlly && FindAttackPath(_turn, at) != null ? (host._units[at], w) : null;
+    }
+
     /// <summary>지금 겨누는 대상 — 마우스 밑의 칠 수 있는 유닛(없으면 기본 공격 커서의 적). 겨누는 중이 아니면 null.</summary>
-    private UnitState? PreviewTarget()
+    private UnitState? AimedTarget()
     {
         if (_targetWork < 0 || _abilityMenu || !IsPlayerTurn || _turn < 0 || _turn >= host._units.Length || Work(_targetWork) is not { IsDamage: true } w) return null;
         var user = host._units[_turn];
@@ -2299,9 +2327,9 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
     private (int Turn, UnitState Target, int Work, int Hp, int Soul, int Value)? _expectedCache;
 
     /// <summary>겨누는 대상에게 들어갈 예상 피해(크리티컬 아닌 맞은 것의 가운데 값) — 막대 미리보기용, 같은 대상 · 같은 HP 면 다시 굴리지 않는다.</summary>
-    private int ExpectedDamage(UnitState t)
+    private int ExpectedDamage(UnitState t, WorkData w)
     {
-        if (Work(_targetWork) is not { } w || _turn < 0) return 0;
+        if (_turn < 0) return 0;
         var a = host._units[_turn];
         if (_expectedCache is { } c && c.Turn == _turn && c.Target == t && c.Work == w.Id && c.Hp == t.Hp && c.Soul == a.Soul) return c.Value;
         var (hits, _, _) = RollExpected(a, t, w, 60);
@@ -3014,7 +3042,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
             host.FillRect(x - 1, y - 1, w + 2, 7, 0xC0000000);
             host.FillRect(x, y, w * u.Hp / u.MaxHp, 3, u.IsAlly ? 0xFF50D060 : 0xFFE05050);
             // 겨누는 대상이면 예상 피해만큼 막대 끝을 깜빡이는 흰빛으로(사용자 요청: 마우스를 올리면 예상 피해를 막대로).
-            if (PreviewTarget() == u && ExpectedDamage(u) is > 0 and var dmg)
+            if (PreviewTarget() is { } preview && preview.Target == u && ExpectedDamage(u, preview.Work) is > 0 and var dmg)
             {
                 int after = Math.Max(0, u.Hp - dmg), from = w * after / u.MaxHp, to = w * u.Hp / u.MaxHp;
                 uint a = (uint)(150 + 105 * (0.5 + 0.5 * Math.Sin(host._lastTime * Math.PI * 4)));

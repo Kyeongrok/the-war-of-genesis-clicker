@@ -154,7 +154,11 @@ internal sealed unsafe partial class BattleScene
     }
 
     internal const uint DeployLayer = 0x14C83C;          // 층 13 초록 (20,200,60)
-    internal const int DeployW = 220, DeployRowH = 24, DeployTop = 34;
+    internal const int DeployW = 244, DeployTop = 34;
+
+    /// <summary>명단 한 줄 높이 — 초상화가 보이게 36, 사람이 많아 창이 화면 밑으로 넘치면 24 까지 줄인다(fa-92).</summary>
+    internal int DeployRowH(int rosterCount) =>
+        Math.Clamp((host.ViewHeight - GridTop - 24 - DeployTop - 126) / Math.Max(1, rosterCount), 24, 36);
 
     /// <summary>명단 — 내가 움직이는 사람(편 4) 가운데 군단 부하가 아닌 이. Btl 에 박힌 사람(고정)이 앞.</summary>
     /// <remarks>파트1 용병과 탈것 위의 탄 이(판 밖에서 기다린다 — 줄은 탈것 유닛이 탄 이 이름으로 보인다)는 안 든다(파트2 는 늘 빈 집합).</remarks>
@@ -326,14 +330,14 @@ internal sealed unsafe partial class BattleScene
     }
 
     /// <summary>배치 창 높이 — 명단 줄 수와 패드 안내 줄에 따라.</summary>
-    internal int DeployPanelHeight() => DeployTop + DeployRoster().Count * DeployRowH + 108 + (host.Pad.Active && host.Pad.Connected ? 18 : 0);
+    internal int DeployPanelHeight() => DeployTop + DeployRoster().Count * DeployRowH(DeployRoster().Count) + 108 + (host.Pad.Active && host.Pad.Connected ? 18 : 0);
 
     /// <summary>
-    /// 배치 창 자리 — 기본은 오른쪽 위, 머리줄을 끌면 옮긴 만큼(<see cref="_deployPanelShift"/>, 화면 기준). 늘 보이는 영역 안에 둔다.
+    /// 배치 창 자리 — 기본은 왼쪽 위(fa-92), 머리줄을 끌면 옮긴 만큼(<see cref="_deployPanelShift"/>, 화면 기준). 늘 보이는 영역 안에 둔다.
     /// </summary>
     internal (int X, int Y) DeployPanel()
     {
-        int x = host.ViewWidth - DeployW - 12 + _deployPanelShift.X, y = GridTop + 12 + _deployPanelShift.Y;
+        int x = 12 + _deployPanelShift.X, y = GridTop + 12 + _deployPanelShift.Y;
         x = Math.Clamp(x, 0, Math.Max(0, host.ViewWidth - DeployW));
         y = Math.Clamp(y, GridTop, Math.Max(GridTop, host.ViewHeight - 26));
         return (host._camX + x, host._camY + y);
@@ -362,10 +366,10 @@ internal sealed unsafe partial class BattleScene
         if (host._scene.IsPart1 && host.MountDeploy.OnClick(bx, by)) return true;  // 「탑승」 탈것 창
         var roster = DeployRoster();
         var (px, py) = DeployPanel();
-        int listBottom = py + DeployTop + roster.Count * DeployRowH;
+        int rowH = DeployRowH(roster.Count), listBottom = py + DeployTop + roster.Count * rowH;
         if (bx >= px && bx < px + DeployW && by >= py && by < listBottom + 142)
         {
-            int row = (by - py - DeployTop) / DeployRowH;
+            int row = (by - py - DeployTop) / rowH;
             if (by >= py + DeployTop && row >= 0 && row < roster.Count)
             {
                 var u = roster[row];
@@ -415,7 +419,7 @@ internal sealed unsafe partial class BattleScene
         menu.Close();
         var roster = DeployRoster();
         var (px, py) = DeployPanel();
-        int row = (by - py - DeployTop) / DeployRowH;
+        int row = (by - py - DeployTop) / DeployRowH(roster.Count);
         if (bx >= px && bx < px + DeployW && by >= py + DeployTop && row >= 0 && row < roster.Count)
         {
             menu.OpenAt(roster[row], bx, by);
@@ -451,6 +455,11 @@ internal sealed unsafe partial class BattleScene
     /// <summary>배치된 · 미배치 · 고정의 색 — 한눈에 갈리게(사용자 요청 fa-43: 「배치」·「대기」 글만으로는 안 보인다).</summary>
     private const uint PlacedColor = 0xFF70E090, UnplacedColor = 0xFFFFA060, FixedColor = 0xFFB4B4B4;
 
+    /// <summary>명단 줄의 초상화 — 뽑아 둔 얼굴, 없으면(파트1 인물) 인물 레코드의 얼굴 Obs. 그림이 없으면 null.</summary>
+    private SpriteFrame? DeployFace(UnitState u) =>
+        host._faces.TryGetValue(u.ChrCode, out var face) ? face
+        : u.Data is { FaceId: > 0 } c ? host.UiFor(c.FaceId)?.FrameAt(0, 0) : null;
+
     internal void DrawDeployPanel()
     {
         if (!_deployOpen || host._db is not { } db) return;
@@ -458,7 +467,8 @@ internal sealed unsafe partial class BattleScene
         var roster = DeployRoster();
         var (x, y) = DeployPanel();
         bool pad = host.Pad.Active && host.Pad.Connected;
-        int h = DeployPanelHeight();
+        int h = DeployPanelHeight(), rowH = DeployRowH(roster.Count);
+        int faceSize = rowH - 6, nameX = 8 + faceSize + 8, textDy = (rowH - 24) / 2;
         host.UiFill(x, y, DeployW, h, StatusScreen.PanelBg);
         host.UiStroke(x, y, DeployW, h, StatusScreen.BoxLine);
         host.UiFill(x, y, DeployW, 26, StatusScreen.HeadBg);
@@ -471,28 +481,23 @@ internal sealed unsafe partial class BattleScene
         for (int i = 0; i < roster.Count; i++)
         {
             var u = roster[i];
-            int ry = y + DeployTop + i * DeployRowH;
+            int ry = y + DeployTop + i * rowH;
             bool fixedHere = !DeployMovable(u);
-            if (u == _deployPick) host.UiFill(x + 4, ry - 2, DeployW - 8, DeployRowH - 2, 0xFF2A4A8A);
+            if (u == _deployPick) host.UiFill(x + 4, ry - 2, DeployW - 8, rowH - 2, 0xFF2A4A8A);
             // 패드가 짚은 줄 — 커서 테와 같은 색의 둥근 테(칸 고르기 중에는 고른 인물 줄에 그대로).
-            if (pad && i == _deployFocus && !_deployCellMode) Focus(x + 4, ry - 2, DeployW - 8, DeployRowH - 2);
-            if (host.DeployMenu.Who == u) host.UiStroke(x + 4, ry - 2, DeployW - 8, DeployRowH - 2, GamePad.FocusColor);   // 우클릭 메뉴를 연 줄
+            if (pad && i == _deployFocus && !_deployCellMode) Focus(x + 4, ry - 2, DeployW - 8, rowH - 2);
+            if (host.DeployMenu.Who == u) host.UiStroke(x + 4, ry - 2, DeployW - 8, rowH - 2, GamePad.FocusColor);   // 우클릭 메뉴를 연 줄
             // 파트1 탄 인물 — 줄은 탈것 유닛이지만 이름은 탄 사람, 뒤에 탈것 이름.
             int mountChr = host._scene.IsPart1 ? host.MountDeploy.MountOf(u) : 0;
             var shownUnit = mountChr > 0 ? host.MountDeploy.Person(u) : u;
             string name = shownUnit.Data is { } c ? db.T(c.NameId) : $"Chr {shownUnit.ChrCode}";
             uint colour = fixedHere ? FixedColor : u.OnField ? White : UnplacedColor;
-            // 줄 머리의 점 — 찬 점은 판에 섰다, 빈 점은 아직이다. 고정은 점 없이 이름만.
-            if (!fixedHere)
-            {
-                if (host._hiResUi)
-                {
-                    host.Hi.FillRound(x + 11, ry + 6, 7, 7, 4, u.OnField ? PlacedColor : UnplacedColor);
-                    if (!u.OnField) host.Hi.FillRound(x + 12, ry + 7, 5, 5, 3, u == _deployPick ? 0xFF2A4A8A : StatusScreen.PanelBg);
-                }
-                else if (u.OnField) host.FillCircle(x + 14, ry + 9, 3, PlacedColor);
-                else host.StrokeCircle(x + 14, ry + 9, 3, UnplacedColor, 1);
-            }
+            // 줄 머리의 초상화 — 테두리 색이 상태다: 초록 = 판에 섰다, 주황 = 아직, 회색 = 고정(fa-92).
+            uint frame = fixedHere ? FixedColor : u.OnField ? PlacedColor : UnplacedColor;
+            host.UiFill(x + 8, ry, faceSize, faceSize, 0xFF101828);
+            if (DeployFace(shownUnit) is { } face) DrawFace(face, x + 10, ry + 2, faceSize - 4);
+            host.UiStroke(x + 8, ry, faceSize, faceSize, frame);
+            host.UiStroke(x + 9, ry + 1, faceSize - 2, faceSize - 2, frame);
             // 이름 뒤에 붙는 것 — 군단 · 파트1 용병 수 · 파트1 탄 탈것.
             string extra = DeployHasLegion(u) && !_deployNoLegion.Contains(u) ? "군단"
                          : host._scene.IsPart1 && host.MercDeploy.CountOf(u) is > 0 and var mercs ? $"용병 {mercs}"
@@ -500,16 +505,16 @@ internal sealed unsafe partial class BattleScene
             string tag = fixedHere ? "고정" : u.OnField ? "배치됨" : "미배치";
             uint tagColor = fixedHere ? 0xFFFFE070 : u.OnField ? PlacedColor : UnplacedColor;
             var (_, tw, _) = host.UiGetText(tag, tagColor);
-            host.UiText(tag, x + DeployW - 12 - tw, ry + 2, tagColor);
+            host.UiText(tag, x + DeployW - 12 - tw, ry + 2 + textDy, tagColor);
             // 이름이 길면(프랑소와즈 사강) 글자를 줄여 뒤에 붙는 것이 「배치됨」과 겹치지 않게(fa-90).
             float nameSize = 13;
-            int room = DeployW - 12 - tw - 24 - 6 - (extra.Length > 0 ? host.UiGetText(extra, White, 11).W + 4 : 0);
+            int room = DeployW - 12 - tw - nameX - 6 - (extra.Length > 0 ? host.UiGetText(extra, White, 11).W + 4 : 0);
             while (nameSize > 9 && host.UiGetText(name, colour, nameSize).W > room) nameSize -= 0.5f;
-            host.UiText(name, x + 24, ry + 2 + (int)((13 - nameSize) / 2), colour, nameSize);
-            if (extra.Length > 0) host.UiText(extra, x + 28 + host.UiGetText(name, colour, nameSize).W, ry + 3, mountChr > 0 ? 0xFFFFC070 : 0xFF80D0FF, 11);
+            host.UiText(name, x + nameX, ry + 2 + textDy + (int)((13 - nameSize) / 2), colour, nameSize);
+            if (extra.Length > 0) host.UiText(extra, x + nameX + 4 + host.UiGetText(name, colour, nameSize).W, ry + 3 + textDy, mountChr > 0 ? 0xFFFFC070 : 0xFF80D0FF, 11);
         }
 
-        int by = y + DeployTop + roster.Count * DeployRowH + 8;
+        int by = y + DeployTop + roster.Count * rowH + 8;
         if (pad)
         {
             // 지금 할 일 한 줄 — 명단에서는 고르기, 칸 고르기에서는 세우기.
@@ -565,6 +570,16 @@ internal sealed unsafe partial class BattleScene
         if (part1) host.MercDeploy.Draw();   // 「용병 배치」 칸 창 — 배치 창 아래
         if (part1) host.MountDeploy.Draw();  // 「탑승」 탈것 창 — 같은 자리(하나만 열린다)
         host.DeployMenu.Draw();               // 명단 우클릭 메뉴 — 맨 위
+
+        // 초상화 한 장 — 비율을 지켜 네모 가운데에. 새 UI 에서는 창과 같은 층에.
+        void DrawFace(SpriteFrame f, int fx1, int fy1, int size)
+        {
+            if (!host._hiResUi) { host.BlitScaled(f, fx1, fy1, size, size); return; }
+            if (f.W == 0 || f.H == 0) return;
+            double scale = Math.Min((double)size / f.W, (double)size / f.H);
+            int dw = Math.Max(1, (int)(f.W * scale)), dh = Math.Max(1, (int)(f.H * scale));
+            host.Hi.DrawImage(f.Px, f.W, f.W, f.H, fx1 + (size - dw) / 2, fy1 + (size - dh) / 2, dw, dh);
+        }
 
         // 패드 커서 테 — 새 UI 에서는 창과 같은 층에(판에 그리면 창 밑에 깔린다).
         void Focus(int fx1, int fy1, int fw1, int fh1)

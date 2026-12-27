@@ -33,7 +33,7 @@ internal sealed class Part1MountDeploy(GameWindow host)
     /// <summary>이 판이 「탑승 금지」인가(머리 낱말 9).</summary>
     internal bool Forbidden { get; private set; }
 
-    internal const int PanelW = BattleScene.DeployW, RowH = 22, ListTop = 52;
+    internal const int PanelW = 220, RowH = 22, ListTop = 52;
 
     internal void Reset(int sceneId)
     {
