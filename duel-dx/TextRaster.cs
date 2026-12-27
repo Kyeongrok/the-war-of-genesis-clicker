@@ -70,22 +70,32 @@ internal static class TextRaster
     }
 
     private static readonly Bitmap MeasureBitmap = new(1, 1);
-    private static readonly Graphics MeasureGraphics = Graphics.FromImage(MeasureBitmap);
-    private static readonly StringFormat Typographic = MakeTypographic();
+    private static readonly Graphics MeasureGraphics = MakeMeasure();
 
-    private static StringFormat MakeTypographic()
+    private static Graphics MakeMeasure()
     {
-        var f = (StringFormat)StringFormat.GenericTypographic.Clone();
-        f.FormatFlags |= StringFormatFlags.MeasureTrailingSpaces;
-        return f;
+        var g = Graphics.FromImage(MeasureBitmap);
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        return g;
     }
 
-    /// <summary>글의 폭(픽셀) — 그림 없이 잰다(앞뒤 여백 없는 활자 폭, GDI <c>GetTextExtentPoint32</c> 처럼 글자 폭의 합에 가깝다).</summary>
+    private static readonly StringFormat Drawn = new(StringFormat.GenericDefault) { FormatFlags = StringFormat.GenericDefault.FormatFlags | StringFormatFlags.MeasureTrailingSpaces };
+
+    /// <summary>
+    /// 글의 폭(픽셀) — 그림 없이 잰다. <see cref="Render"/> 와 같은 꼴(기본 StringFormat · AntiAliasGridFit)로 재고 앞뒤 여백만 뺀다.
+    /// 전에는 활자 꼴(GenericTypographic)로 재서 실제로 그린 것보다 1~2% 좁았고, 긴 줄의 끝 글자가 대사 상자를 넘었다(사용자 제보 fa-101).
+    /// </summary>
     public static float Width(string text, float fontSize, string? face = null, bool bold = true)
     {
         if (string.IsNullOrEmpty(text)) return 0;
-        return MeasureGraphics.MeasureString(text, FontFor(face, fontSize, bold), int.MaxValue, Typographic).Width;
+        var font = FontFor(face, fontSize, bold);
+        float Raw(string s) => MeasureGraphics.MeasureString(s, font, int.MaxValue, Drawn).Width;
+        // 여백 = 한 글자 폭 × 2 − 두 글자 폭. 조각을 이어 그릴 때 여백이 조각마다 쌓이지 않게 뺀다.
+        if (!Margins.TryGetValue(font, out float margin)) Margins[font] = margin = 2 * Raw("가") - Raw("가가");
+        return Math.Max(0, Raw(text) - margin);
     }
+
+    private static readonly Dictionary<Font, float> Margins = [];
 
     public static (uint[] Px, int W, int H)? Render(string text, Color color, float fontSize = 13f, string? face = null, bool bold = true)
     {
