@@ -87,6 +87,9 @@ internal static class Part1AbilityTip
         return string.Join("$n", lines);
     }
 
+    /// <summary>짧은 설명 — <see cref="Text"/> 의 이름 줄과 효과 한 줄만(마우스를 올렸을 때, fa-97).</summary>
+    internal static string? Brief(int ability, int level) => Text(ability, level) is { } full ? string.Join("$n", full.Split("$n").Take(2)) : null;
+
     private static bool KillingField(Part1Attack a) => a.Id is >= 262 and <= 270;
 
     /// <summary>지금 칸과 다음 레벨 칸의 다른 값 — 「세기 +140² → +150² · 타수 2 → 3」. 같으면 빈 글.</summary>

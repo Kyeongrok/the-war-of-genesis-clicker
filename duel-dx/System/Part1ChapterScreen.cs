@@ -1109,8 +1109,8 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
             if (cost > 0) host.UiText($"{cost}", ox + PickX + PickW - 34, y + 3, 0xFFFFE080, 12);
         }
         DrawPickJobs(pick.Chr, ox + Math.Min(PickX + PickW + 8, MosesScene.MosesW - PickJobsW - 2), oy + PickY - 6);
-        // 짚은 줄 — 올리면 무엇이 좋아지는지(사용자 요청). 오를 레벨의 설명(능력치는 +값, 기술은 세기 · 사거리 …).
-        if (_hover - PickHit is var hi && hi >= 0 && hi < pick.Options.Count && Part1AbilityTip.Text(pick.Options[hi].Ability, pick.Options[hi].NewLevel) is { Length: > 0 } tip)
+        // 짚은 줄 — 올리면 무엇이 좋아지는지(사용자 요청) 이름과 효과 한 줄만. 자세한 설명은 오른쪽 단추를 누르고 있는 동안(GameWindow._part1PickTip, fa-97).
+        if (host._part1PickTip == null && _hover - PickHit is var hi && hi >= 0 && hi < pick.Options.Count && Part1AbilityTip.Brief(pick.Options[hi].Ability, pick.Options[hi].NewLevel) is { Length: > 0 } tip)
             host.StatusScr.DrawDescriptionTip(tip, host._mouse.X, host._mouse.Y, ox, oy, MosesScene.MosesW, MosesScene.MosesH);
     }
 
