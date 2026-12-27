@@ -664,7 +664,7 @@ internal sealed unsafe partial class BattleScene
         int index = taker == null ? -1 : Array.IndexOf(host._units, taker);
         if (index < 0 || !taker!.OnField || !taker.PlayerControlled || AutoPlay || LevelUpOpen) { host.Toast(body); return; }
         _levelUpUnit = index;
-        _levelUpUntil = host._lastTime + 120 / TicksPerSecond;
+        _levelUpUntil = host._lastTime + (host.Sweep.Running ? ChestSweep.SpoilTicks : 120) / TicksPerSecond;
         _levelUpTitle = title;
         _levelUpBody = body;
     }

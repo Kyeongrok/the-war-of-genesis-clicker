@@ -143,7 +143,7 @@ internal sealed class BattleDragScroll(GameWindow host)
         if (!host._battleLoaded || host._loading || host.BattleCovered || host.Part1TitleScr._open || AnyToolWindow()) return false;
         if (host.Cut.Playing || host.ProgressScr._progressOpen || host.Tlk._talk != null || host.Part1PickOpen || host.SlotsScr._notice != null) return false;
         if (btl._itemMenu || !btl.EdgeScrollAllowed || (btl.CamMaxX <= 0 && host.CamMax <= 0)) return false;
-        if (by < host._camY + GridTop || host.MiniMap.Contains(bx, by) || host.TurnList.Contains(bx, by)) return false;
+        if (by < host._camY + GridTop || host.MiniMap.Contains(bx, by) || host.TurnList.Contains(bx, by) || host.Sweep.Contains(bx, by)) return false;
         if (btl._chestFoldButton is var (fx, fy, fw, fh) && bx >= fx && bx < fx + fw && by >= fy && by < fy + fh) return false;
         if (btl._deployOpen)
         {

@@ -219,6 +219,7 @@ internal sealed unsafe partial class BattleScene
     internal void UpdateRing()
     {
         UpdateMarch();
+        host.Sweep.Update();
         if (_ringUnit < 0) return;
         int n = RingTick(_ringPhaseStart) + 1;
         switch (_ringPhase)
@@ -257,7 +258,7 @@ internal sealed unsafe partial class BattleScene
         // 창은 모달이다(0x1003fc80) — 레벨업·알림·결과 배너·시스템 창이 떠 있으면 우클릭이 뒤의 유닛 정보 창·링을 열지 않는다(ba-20 G2).
         if (!host.Mos._mosesOpen && !host.FieldOpen)
         {
-            if (LevelUpOpen || host.SlotsScr._notice != null || _outcome.Length > 0) return;
+            if (LevelUpOpen || host.Sweep.Busy || host.SlotsScr._notice != null || _outcome.Length > 0) return;
             if (host.Sys.SystemOpen) { host.Sys.CloseSystemWindow(); return; }
             if (_itemMenu) { CancelStep(undoMove: false); return; }
         }

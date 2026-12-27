@@ -706,6 +706,24 @@ internal sealed unsafe partial class BattleScene
         return EventChr(value) is int chr ? [.. host._units.Where(u => u.ChrCode == chr)] : [];
     }
 
+    /// <summary>서면 전투가 끝나는(승패 · 다음 전투 · 필드로) 네모들 — 아직 남은 사건의 조건 402 · 400. 상자먹기가 그 칸에 멈춰 서지 않는다(fa-98).</summary>
+    internal List<(int X1, int Y1, int X2, int Y2)> ExitRects()
+    {
+        var rects = new List<(int, int, int, int)>();
+        for (int i = 0; i < _events.Count; i++)
+        {
+            var e = _events[i];
+            if ((e.MaxFire > 0 && _eventFired[i] >= e.MaxFire) || !e.Actions.Any(a => a.Code is 6 or 10 or 11 or 105)) continue;
+            foreach (var c in e.Conditions)
+            {
+                int at = c.Code switch { 402 => 2, 400 => 3, _ => -1 };
+                if (at < 0 || c.Args.Length < at + 4) continue;
+                rects.Add((Math.Min(c.Args[at], c.Args[at + 2]), Math.Min(c.Args[at + 1], c.Args[at + 3]), Math.Max(c.Args[at], c.Args[at + 2]), Math.Max(c.Args[at + 1], c.Args[at + 3])));
+            }
+        }
+        return rects;
+    }
+
     internal bool EventCondition(ScriptCommand c)
     {
         short A(int i) => i < c.Args.Length ? c.Args[i] : (short)0;

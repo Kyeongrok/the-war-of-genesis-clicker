@@ -88,7 +88,7 @@ internal sealed class BattleTurnList(GameWindow host)
                               .Select(u => (Unit: u, Left: TicksLeft(u))).OrderBy(t => t.Left).ToList();
         if (list.Count == 0) return;
 
-        int x = host._camX + 4, y = host._camY + (host._showStatusBar ? GridTop + 1 : 5) + host.MiniMap.StackHeight + host.Btl.ChestListHeight;
+        int x = host._camX + 4, y = host._camY + (host._showStatusBar ? GridTop + 1 : 5) + host.MiniMap.StackHeight + host.Btl.ChestListHeight + host.Sweep.StackHeight;
         int fit = (host._camY + host.ViewHeight - 8 - y - HeaderH - 4) / RowH;
         if (!Folded && fit < 1) return;            // 상자 목록을 길게 펴 자리가 없다
         int shown = Folded ? 0 : Math.Min(list.Count, fit);

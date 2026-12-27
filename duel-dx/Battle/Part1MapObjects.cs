@@ -238,7 +238,7 @@ internal sealed class Part1MapObjects(GameWindow host)
     /// <summary>잠긴 상자를 여는 어빌리티 63 「잠긴상자열기」(Attack 368) — 쓰는 레벨(<c>0x1009e020</c>, 직업 · 장비)로 가졌을 때만(<c>0x10036406</c>).</summary>
     internal const int UnlockAbility = 63;
 
-    private bool CanUnlock(UnitState u) => host.Btl.Part1.Fighter(u)?.Chr.EffectiveLevel(UnlockAbility) >= 0;
+    internal bool CanUnlock(UnitState u) => host.Btl.Part1.Fighter(u)?.Chr.EffectiveLevel(UnlockAbility) >= 0;
 
     private bool CanOpen(UnitState u, Obj o) => o.Chest is { } chest && !Opened(o) && (!chest.Locked || CanUnlock(u));
 
@@ -299,6 +299,55 @@ internal sealed class Part1MapObjects(GameWindow host)
     }
 
     private Obj? _pendingTouch;
+
+    // ── 상자먹기(ChestSweep, fa-98) — 칸을 누르지 않고 물체를 바로 가리켜 연다 ─────────────────────────────────
+
+    /// <summary>안 연 상자나 닫힌 문 하나 — Col · Row 는 몸 칸(상자 목록과 같은 칸).</summary>
+    internal readonly record struct SweepTarget(object Key, int Col, int Row, bool Locked, bool Door);
+
+    /// <summary>안 연 상자가 있나 — 단추를 보일지 틀마다 본다.</summary>
+    internal bool HasClosedChest { get { Ensure(); return _objects.Any(o => o is { Chest: not null } && !Opened(o)); } }
+
+    /// <summary>걸어가던 상자 · 문을 아직 안 열었나.</summary>
+    internal bool TouchPending => _pendingTouch != null;
+
+    internal List<SweepTarget> SweepTargets()
+    {
+        Ensure();
+        var found = new List<SweepTarget>();
+        foreach (var o in _objects)
+            if (o != null && !Opened(o) && (o.Chest != null || o.Door && o.State == -1))
+            {
+                var (col, row) = BodyCells(o)[0];
+                found.Add(new(o, col, row, o.Chest?.Locked ?? o.DoorLocked, o.Door));
+            }
+        return found;
+    }
+
+    /// <summary>그 인물이 열 수 있는 종류인가(거리는 안 본다).</summary>
+    internal bool CanSweep(UnitState u, SweepTarget t) => t.Key is Obj o && (o.Door ? CanOpenDoor(u, o) : CanOpen(u, o));
+
+    /// <summary>열 자리까지의 길 — 이미 그 자리면 빈 길, 못 가면(못 열면) null.</summary>
+    internal List<(int Col, int Row)>? SweepPath(UnitState u, SweepTarget t, BattleScene.MoveRange range, bool needTp = false) =>
+        !CanSweep(u, t) || t.Key is not Obj o ? null : o.Door ? StandPath(u, o, range, needTp) : host.Btl.FindTouchPathTo(u, BodyCells(o), range, needTp);
+
+    /// <summary>열 자리까지의 걸음 값 — 못 가면 null.</summary>
+    internal int? SweepCost(UnitState u, SweepTarget t, BattleScene.MoveRange range)
+    {
+        if (SweepPath(u, t, range) is not { } path) return null;
+        var (col, row) = path.Count > 0 ? path[^1] : (u.Col, u.Row);
+        return range.Cost[row * host.Cols + col];
+    }
+
+    /// <summary>이번 차례에 닿으면 (걸어가서) 연다 — 못 닿으면 false.</summary>
+    internal bool SweepOpen(UnitState u, SweepTarget t, BattleScene.MoveRange range)
+    {
+        if (t.Key is not Obj o || SweepPath(u, t, range, needTp: true) is not { } path) return false;
+        if (path.Count == 0) { if (o.Door) OpenDoor(o, u); else Open(o, u); return true; }
+        foreach (var cell in path) u.Path.Enqueue(cell);
+        _pendingTouch = o;
+        return true;
+    }
 
     /// <summary>
     /// 화면 밖 시험(T 키, <c>DUELDX_TOUCH</c>) — 그 인물을 가장 가까운 닫힌 상자(「열,줄」이면 그 칸의 상자) 몸 아래 칸에 세우고 연다.
@@ -413,6 +462,7 @@ internal sealed class Part1MapObjects(GameWindow host)
         if (gold > 0)
         {
             host.Part1.Eld += gold;
+            host.Sweep.Note($"{gold} eld");
             btl.ShowSpoilMessage(user, "eld 획득", $"{gold}eld를 획득하였습니다.");
         }
         else
@@ -420,6 +470,7 @@ internal sealed class Part1MapObjects(GameWindow host)
             if (item <= 0) item = o.RolledItem > 0 ? o.RolledItem : Part1MapObject.RandomChestItem(host._rng);
             host.Part1.Bag.Add(item);
             string name = Part1Item.ById(Part1Tables.Items, item)?.Name ?? $"아이템 {item}";
+            host.Sweep.Note(name);
             btl.ShowSpoilMessage(user, "아이템 획득", $"{name} 1개를 획득하였습니다.");
         }
         if (BattleScene.Trace)

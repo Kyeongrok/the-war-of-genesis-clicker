@@ -1147,6 +1147,7 @@ internal sealed unsafe partial class GameWindow : IDisposable
         if (TuningScr._tuningOpen) { TuningScr.OnTuningKey(key); return; }
         if (Btl._deployOpen && (key == Win32.VK_RETURN || key == Win32.VK_ESCAPE)) { Btl.OnDeployKey(key); return; }
         if (_keysOpen) { OnKeysKey(key); return; }
+        if (Sweep.OnKey(key)) return;          // 상자먹기 — Esc 로 멈춤, 창은 Enter · Esc
         if (ChaptersScr._chaptersOpen) { if (key == Win32.VK_ESCAPE) ChaptersScr._chaptersOpen = false; return; }
         // 단축키 목록(J) — 단축키 설정 창을 연다(사용자 요청). 미니맵(M) — 전투 판에서 접기 · 펴기(접기 단추와 같다, 사용자 요청).
         if (_keys.ActionFor(key) == KeyAction.KeyHelp) { OnMenuCommand(MenuKeys); return; }
@@ -1305,9 +1306,11 @@ internal sealed unsafe partial class GameWindow : IDisposable
         if (LegionEditScr.OnClick(bx, by)) return;     // 도구 > 군단 에디터(캐릭터 에디터 위에 그린다)
         if (CharEditScr.OnClick(bx, by)) return;       // 도구 > 캐릭터 에디터
         if (TuningScr.OnTuningClick(bx, by)) return;   // 모드 > 조정 창은 어느 화면 위에서든 먼저 받는다
+        if (Sweep.OnClick(bx, by)) return;             // 상자먹기 창 · 단추(fa-98)
         if (MiniMap.OnClick(bx, by)) return;           // 미니맵(접기 단추 · 누른 자리로 카메라)
         if (TurnList.OnClick(bx, by)) return;          // 차례 목록(접기 단추 · 줄)
         if (Btl.OnChestListClick(bx, by)) return;      // 상자 목록의 접기 단추
+        if (Sweep.SwallowsClick()) return;             // 상자먹기가 도는 동안 판은 안 눌린다
         if (_afterFadeOut != null) return;     // 장면을 떠나는 페이드 동안은 입력을 안 받는다
         if (SceneFading && !Mos._mosesOpen && !FieldOpen && !TitleScr._titleOpen) return;   // 전투 시작·끝 페이드 동안은 입력을 안 받는다
         if (_chess?.OnClick(bx, by) == true) return;      // 창토체스(ct-1)
@@ -1661,6 +1664,7 @@ internal sealed unsafe partial class GameWindow : IDisposable
         Btl.DrawHud();
         MiniMap.Draw();                           // 왼쪽 위 미니맵 — 상자 목록은 그 아래로 쌓인다
         Btl.DrawChestList();
+        Sweep.DrawButton();                       // 상자먹기 단추 — 적이 없고 상자만 남은 파트1 판(fa-98)
         TurnList.Draw();                          // 상자 목록 아래 — 내 인물들의 차례(fa-94)
         Btl.DrawRing();
         Btl.DrawAbilityMenu();
@@ -1693,6 +1697,7 @@ internal sealed unsafe partial class GameWindow : IDisposable
         DrawSceneTag();
         DrawMusicNotice();
         ProgressScr.DrawProgress();
+        Sweep.DrawWindow();                       // 상자먹기 안내 · 결과 창
         if (_part1PickTip is { } pickTip) StatusScr.DrawDescriptionTip(pickTip.Text, pickTip.X, pickTip.Y, _camX, _camY, ViewWidth, ViewHeight);
         // 메뉴 막대에서 여는 창들(모드 · 캐릭터 에디터 · 개발)은 어느 화면 위에서든 맨 위에 — 전에는 전투 판 차례에 그려 타이틀·연대표·모세스 그림에
         // 가려 안 보였다(사용자 보고: 타이틀에서 캐릭터 에디터를 눌러도 반응이 없음).

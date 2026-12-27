@@ -196,6 +196,8 @@ internal sealed unsafe partial class GameWindow
     internal TimedHitEditScreen TimedEditScr => _timedEditScr ?? LazyInitializer.EnsureInitialized(ref _timedEditScr, () => new TimedHitEditScreen(this));
     internal GamePad? _pad;
     internal GamePad Pad => _pad ?? LazyInitializer.EnsureInitialized(ref _pad, () => new GamePad(this));
+    internal ChestSweep? _sweep;
+    internal ChestSweep Sweep => _sweep ?? LazyInitializer.EnsureInitialized(ref _sweep, () => new ChestSweep(this));
     internal BattleTurnList? _turnList;
     internal BattleTurnList TurnList => _turnList ?? LazyInitializer.EnsureInitialized(ref _turnList, () => new BattleTurnList(this));
     internal BattleMiniMap? _miniMap;
