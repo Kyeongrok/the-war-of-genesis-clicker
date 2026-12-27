@@ -527,7 +527,8 @@ internal sealed unsafe partial class GameWindow
     internal void PlayUserVoice(PcmSound pcm, float level, int tag, string what)
     {
         if (_skippingAction) return;
-        float gain = (_scene.IsPart1 ? Part1Gain(Sys._seVolume) : _effectGain) * level;
+        float peak = pcm.Samples.Max(s => Math.Abs((int)s)) / 32768f;
+        float gain = Math.Min((_scene.IsPart1 ? Part1Gain(Sys._seVolume) : _effectGain) * level, 1 / Math.Max(peak, 0.01f));   // S.E 를 크게 둬도 깨지지 않는 데까지만
         if (!Muted) _mixer.PlayEffect(pcm, gain, tag);
         if (BattleScene.Trace) _backgroundTrace.Enqueue($"user turn voice {what} tag {tag}: {ClipSeconds(pcm):0.0}초 gain {gain:0.000}");
     }

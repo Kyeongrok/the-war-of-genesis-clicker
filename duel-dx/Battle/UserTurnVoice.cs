@@ -8,11 +8,14 @@ namespace DuelDx;
 /// 원본 · 리메이크의 차례 목소리보다 먼저다. 여럿이면 차례마다 하나씩 고르되 바로 앞의 것은 피한다. 릴리즈 · 저장소에는 싣지 않는다.
 /// </summary>
 /// <remarks>
-/// 같은 사람이 판마다 다른 Chr 번호로 나와 번호가 아니라 <b>이름</b>으로 찾는다. WAV 는 PCM(8 · 16비트)만. 크기는 원본 차례 목소리에 맞춘다(<see cref="VoiceLevel"/>).
+/// 같은 사람이 판마다 다른 Chr 번호로 나와 번호가 아니라 <b>이름</b>으로 찾는다. WAV 는 PCM(8 · 16비트)만. 크기는 원본 차례 목소리에 맞춘 뒤(<see cref="VoiceLevel"/>) <see cref="Boost"/> 만큼 키운다.
 /// 폴더는 인물마다 처음 부를 때 한 번 읽는다 — 파일을 바꾸면 게임을 다시 켠다.
 /// </remarks>
 internal sealed class UserTurnVoice(GameWindow host)
 {
+    /// <summary>원본 차례 목소리보다 +6 dB — 맞춘 크기로는 너무 작다(사용자 요청 menu-147).</summary>
+    private const float Boost = 2f;
+
     private static string Folder => UserDataFolder.File("turn-voices");
 
     private readonly Dictionary<string, List<(string File, PcmSound Pcm, float Level)>> _byName = [];
@@ -43,7 +46,7 @@ internal sealed class UserTurnVoice(GameWindow host)
             try
             {
                 var pcm = WaveSound.Parse(File.ReadAllBytes(path));
-                if (pcm.Samples.Length > 0) clips.Add((Path.GetFileName(path), pcm, VoiceLevel.GainFor(pcm)));
+                if (pcm.Samples.Length > 0) clips.Add((Path.GetFileName(path), pcm, VoiceLevel.GainFor(pcm) * Boost));
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException) { }   // 못 푸는 파일은 건너뛴다
         return clips;
