@@ -75,6 +75,15 @@ internal sealed class Part1StatusPanel(GameWindow host)
     /// <summary>떠 있는 직업 · 장비 목록이 누구 것인가 — 다른 사람 패널을 그리면 닫는다(전에는 전투에서 다른 인물 STATUS 를 열어도 앞 사람의 직업 목록이 남았다, 사용자 보고).</summary>
     private int _choicesFor;
 
+    /// <summary>떠 있는 직업 · 장비 목록을 닫는다 — 닫은 것이 있으면 true.</summary>
+    internal bool CloseChoices()
+    {
+        if (_jobChoices == null && _equipChoices == null) return false;
+        _jobChoices = null;
+        _equipChoices = null;
+        return true;
+    }
+
     private void ForgetChoicesUnlessFor(int code)
     {
         if (_choicesFor == code) return;

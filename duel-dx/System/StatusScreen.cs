@@ -154,6 +154,7 @@ internal sealed unsafe partial class StatusScreen(GameWindow host)
     internal void EscapeStatus()
     {
         if (_popup != null) { _popup = null; return; }
+        if (_part1Panel?.CloseChoices() == true) return;   // 파트1 상태 창의 장비 · 직업 목록도 같다(st-17)
         host._statusUnit = -1;
         _statusTip = null;
     }
@@ -161,6 +162,7 @@ internal sealed unsafe partial class StatusScreen(GameWindow host)
     /// <summary>임시 유닛으로 연 창이 닫혔으면 바뀐 자료(어빌리티 레벨·장비)를 파티에 되돌려 적는다 — 매 틀 부른다.</summary>
     internal void SyncVirtualStatus()
     {
+        if (host._statusUnit < 0) _part1Panel?.CloseChoices();
         if (host._statusUnit < 0) _popup = null;   // 어느 길로 닫혔든(Status 키 · 빈 곳 누름) 고르기 목록은 창과 함께 닫힌다(st-13)
         // 전투 밖(모세스·필드)에서 여는 스테이터스가 <b>지난 전투에 남은 유닛</b>이면 그 유닛 자료만 바뀌고 파티 자료(_party)에는 안 적혔다 —
         // 파티 자료는 전투가 끝날 때만 유닛에서 옮겨 적기 때문이다. 그래서 유진의 LP증가를 Lv10 까지 올려도 필드에 나갔다 오거나
