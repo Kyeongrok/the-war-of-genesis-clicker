@@ -452,7 +452,7 @@ internal sealed unsafe class Part1TitleScreen(GameWindow host)
                 host.SlotsScr.OpenSlots(1);
                 break;
             case ButtonContinue:
-                if (!Part1Progress.HasSave) { host.Toast("파트1 진행 기록이 없습니다 — NEW GAME 으로 시작하세요"); break; }
+                if (!Part1Progress.HasSave && host.SlotsScr.LatestSlot() < 0) { host.Toast("파트1 진행 기록이 없습니다 — NEW GAME 으로 시작하세요"); break; }
                 PlayPress();
                 host.LeaveScene(ContinueGame);
                 break;
@@ -492,9 +492,15 @@ internal sealed unsafe class Part1TitleScreen(GameWindow host)
         if (!Chapter.Open(TutorialChapter)) Open();
     }
 
-    /// <summary>파트1 이어 하기 — <c>part1.json</c> 의 챕터에서 남은 사건을 잇는다. 못 읽으면 알리고 타이틀에 머문다.</summary>
+    /// <summary>
+    /// 파트1 이어 하기 — 저장 칸(자동 저장 포함)과 챕터 진행(<c>part1.json</c>) 가운데 <b>나중에 적힌 것</b>을 잇는다. 진행에는 전투판이 없어,
+    /// 전투 도중에 끈 뒤 이것만 읽으면 그 전투가 첫 턴부터 다시 열렸다(사용자 보고 menu-153). 못 읽으면 알리고 타이틀에 머문다.
+    /// </summary>
     private void ContinueGame()
     {
+        // 자동 진행(DUELDX_P1AUTO)은 진 전투를 처음부터 다시 하려고 이 단추를 쓴다 — 진행만 본다.
+        if (!Part1Auto.On && host.SlotsScr.LatestSlot() is var latest and >= 0 && SlotsScreen.SlotPath(latest) is var path
+            && System.IO.File.GetLastWriteTimeUtc(path) >= Part1Progress.SavedAt && host.Sys.LoadBattleFrom(path)) return;
         bool loaded = host.Part1.Load(host.FlagSt._flags);
         HookGrowth();
         if (!loaded || host.Part1.ChapterId < 0 || !Chapter.Continue())

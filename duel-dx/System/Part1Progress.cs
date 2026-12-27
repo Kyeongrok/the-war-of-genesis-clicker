@@ -597,6 +597,16 @@ internal sealed class Part1Progress
 
     internal static bool HasSave => File.Exists(SavePath);
 
+    /// <summary>진행이 적힌 때(UTC) — 없으면 아주 옛날. 이어 하기가 저장 칸과 견준다.</summary>
+    internal static DateTime SavedAt => File.Exists(SavePath) ? File.GetLastWriteTimeUtc(SavePath) : DateTime.MinValue;
+
+    /// <summary>방금 불러온 세이브에서 적은 진행이다 — 시각을 그 세이브에 맞춘다. 안 맞추면 불러오고 한 차례도 안 하고 껐을 때 이어 하기가 진행을 더 새것으로 본다.</summary>
+    internal static void DateAs(string savePath)
+    {
+        try { File.SetLastWriteTimeUtc(SavePath, File.GetLastWriteTimeUtc(savePath)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
     private sealed record SaveData(List<int> Party, int ChapterId, int PartyPlace, List<int> Cleared, List<int> FinishedChapters,
                                    Dictionary<int, Dictionary<int, int>> Fired, string Flags, List<short[]> Pending,
                                    Dictionary<int, Growth>? Grown = null, int Eld = 0, List<int[]>? LevelPicks = null,
