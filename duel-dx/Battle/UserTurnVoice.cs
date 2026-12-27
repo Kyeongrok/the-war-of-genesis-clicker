@@ -5,7 +5,8 @@ namespace DuelDx;
 
 /// <summary>
 /// 사용자 차례 목소리 — 내 PC 의 <c>%APPDATA%\DuelDx\turn-voices\&lt;인물 이름&gt;\*.wav</c> 를 그 이름의 인물 차례에 낸다(사용자 요청 menu-144).
-/// 원본 · 리메이크의 차례 목소리보다 먼저다. 여럿이면 차례마다 하나씩 고르되 바로 앞의 것은 피한다. 릴리즈 · 저장소에는 싣지 않는다.
+/// 원본 · 리메이크의 차례 목소리보다 먼저다. 여럿이면 차례마다 하나씩 고르되 바로 앞의 것은 피한다. 내 폴더에 없으면 게임에 실린 것(<c>assets/turn-voices</c>)을 낸다.
+/// 실린 것은 git 에 없고 릴리즈 빌드가 <c>assets-voices-1</c> 릴리즈의 zip 을 풀어 싣는다 — 빼려면 그 릴리즈를 지운다.
 /// </summary>
 /// <remarks>
 /// 같은 사람이 판마다 다른 Chr 번호로 나와 번호가 아니라 <b>이름</b>으로 찾는다. WAV 는 PCM(8 · 16비트)만. 크기는 원본 차례 목소리에 맞춘 뒤(<see cref="VoiceLevel"/>) <see cref="Boost"/> 만큼 키운다.
@@ -41,6 +42,7 @@ internal sealed class UserTurnVoice(GameWindow host)
         var clips = new List<(string, PcmSound, float)>();
         if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return clips;
         string folder = Path.Combine(Folder, name);
+        if (!Directory.Exists(folder)) folder = Path.Combine(AssetsFolder.Shipped() ?? "", "turn-voices", name);
         if (!Directory.Exists(folder)) return clips;
         foreach (string path in Directory.EnumerateFiles(folder, "*.wav").Order())
             try

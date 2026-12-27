@@ -33,6 +33,19 @@ jobs:
           $version = $parts -join '.'
           echo "version=$version" >> $env:GITHUB_OUTPUT
 
+      # 차례 목소리는 git 에 없다 — assets-voices-1 릴리즈에서 받아 assets/turn-voices 에 푼다. 그 릴리즈를 지우면 목소리 없이 빌드된다.
+      - name: Fetch turn voices
+        shell: pwsh
+        run: |
+          gh release view assets-voices-1 *> $null
+          if ($LASTEXITCODE -ne 0) { Write-Host "assets-voices-1 이 없습니다 - 목소리 없이 빌드합니다"; exit 0 }
+          gh release download assets-voices-1 --pattern turn-voices.zip --dir voices
+          if ($LASTEXITCODE -ne 0) { throw "turn-voices.zip 받기 실패" }
+          Expand-Archive voices/turn-voices.zip -DestinationPath assets/turn-voices -Force
+          Write-Host "목소리 $((Get-ChildItem assets/turn-voices -Recurse -Filter *.wav).Count)개"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       # 게임(WarOfGenesis.exe)과 에디터(WarOfGenesis.Editor.exe)를 각각 설치 없이 도는 단일 exe 로 낸다.
       # IncludeAllContentForSelfExtract — csproj 가 싣는 assets 폴더(캐릭터·배경)까지 exe 안에 묶는다.
       - name: Publish (game, editor)

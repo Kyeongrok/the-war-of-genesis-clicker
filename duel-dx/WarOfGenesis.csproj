@@ -58,6 +58,8 @@
              나머지는 사용자의 원본 게임 폴더에서 읽는다(WarOfGenesis.Assets/OriginalAssets.cs · tools/make_originals_manifest.py). -->
         <Content Include="..\assets\**\*.json;..\assets\originals.txt;..\assets\patches.txt" LinkBase="assets" CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
         <Content Include="..\assets\icons\*" LinkBase="assets\icons" CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
+        <!-- 차례 목소리 — git 에는 없고 release.yml 이 assets-voices-1 릴리즈의 zip 을 풀어 둔다. 없으면 안 실린다(Battle/UserTurnVoice.cs). -->
+        <Content Include="..\assets\turn-voices\**\*.wav" LinkBase="assets\turn-voices" CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
         <!-- 사용자 그림 예제(에바) — 처음 켤 때 %APPDATA%\DuelDx\sprites 로 옮긴다(CustomSprites.InstallExamples). json 은 위 줄이 싣는다. -->
         <Content Include="..\assets\custom-sprites\**\*.obs;..\assets\custom-sprites\**\*.png" LinkBase="assets\custom-sprites" CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
