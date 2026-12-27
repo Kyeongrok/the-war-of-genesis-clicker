@@ -802,6 +802,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
         // 상태이상이면 TP 가 차지 않아 원본은 부르지 않는다 — 그래도 부르게 한다(사용자 요청, 버그 리포트 #28).
         bool ailing = u.StatusId.Any(id => id != 0);
         if (u.Data == null || (u.Tp != u.MaxTp && !ailing) || (IsMine(u) && (u.Col != u.OriginCol || u.Row != u.OriginRow))) return;
+        if (PlayUserCall(u)) return;   // 사용자가 넣은 목소리가 먼저(menu-144)
         // 파트1 인물의 차례 목소리(원본에 없음, Part1TurnCall) — 내가 움직이는 인물만, 모드에서 켰을 때.
         // 캐릭터 에디터 「외형」으로 파트2 목소리 묶음을 넣었으면(VoiceSet > 0, menu-97) 그것을 파트2 처럼 낸다.
         if (host._scene.IsPart1 && u.Data.VoiceSet == 0 && Part1TurnCall.For(u) is { Length: > 0 } p1call)
@@ -820,6 +821,11 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
         else PlayMissingCall(u);
     }
 
+    /// <summary>사용자가 넣은 차례 목소리(<see cref="UserTurnVoice"/>) — 내가 움직이는 인물만, 「없던 차례 목소리」를 켰을 때. 냈으면 true.</summary>
+    private bool PlayUserCall(UnitState u) =>
+        host._part1TurnVoice && IsMine(u)
+        && host.UserVoice.Play(u, 1000 + Array.IndexOf(host._units, u), host._scene.IsPart1 ? host.TuningScr._voiceVolume / 100f : 1f);
+
     /// <summary>원본에 부르는 목소리가 없는 파트2 인물 — 제 대사 음성 한 마디(<see cref="Part2TurnCall"/>, menu-143). 내가 움직이는 인물만, 모드에서 켰을 때.</summary>
     private void PlayMissingCall(UnitState u)
     {
@@ -830,7 +836,7 @@ internal sealed unsafe partial class BattleScene(GameWindow host)
     /// <summary>패드 LB · RB 로 인물을 골랐을 때 부르는 목소리 — <see cref="PlayTurnCall"/> 과 같은 소리지만 TP · 자리 조건 없이 늘 낸다(fa-39).</summary>
     internal void PlaySelectCall(UnitState u)
     {
-        if (u.Data == null) return;
+        if (u.Data == null || PlayUserCall(u)) return;
         if (host._voices.GetValueOrDefault(u.Data.VoiceSet).Call is not { Length: > 0 } call) { PlayMissingCall(u); return; }
         host.Play(call[(_tick & 3) % call.Length], 1000 + Array.IndexOf(host._units, u));
     }

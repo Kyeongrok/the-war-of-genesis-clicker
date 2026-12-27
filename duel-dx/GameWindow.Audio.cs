@@ -523,6 +523,18 @@ internal sealed unsafe partial class GameWindow
         });
     }
 
+    /// <summary>사용자 차례 목소리(<see cref="UserTurnVoice"/>) — 다른 차례 목소리와 같은 크기 법으로 가운데에서 낸다.</summary>
+    internal void PlayUserVoice(PcmSound pcm, float level, int tag, string what)
+    {
+        if (_skippingAction) return;
+        float gain = (_scene.IsPart1 ? Part1Gain(Sys._seVolume) : _effectGain) * level;
+        if (!Muted) _mixer.PlayEffect(pcm, gain, tag);
+        if (BattleScene.Trace) _backgroundTrace.Enqueue($"user turn voice {what} tag {tag}: {ClipSeconds(pcm):0.0}초 gain {gain:0.000}");
+    }
+
+    internal UserTurnVoice? _userTurnVoice;
+    internal UserTurnVoice UserVoice => _userTurnVoice ??= new UserTurnVoice(this);
+
     /// <summary>배경 실이 남긴 추적 줄 — 주 실이 <see cref="UpdateSounds"/> 에서 파일에 옮겨 적는다.</summary>
     internal readonly System.Collections.Concurrent.ConcurrentQueue<string> _backgroundTrace = new();
 
