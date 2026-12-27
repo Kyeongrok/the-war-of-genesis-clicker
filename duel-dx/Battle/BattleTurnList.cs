@@ -5,11 +5,11 @@ namespace DuelDx;
 using static DuelDx.GameWindow;
 
 /// <summary>
-/// 전투 화면 왼쪽의 <b>차례 목록</b> — 내 인물들의 초상화 · 이름과 차례(「차례」 · 「대기」 · 남은 틱)를 먼저 오는 차례로 세운다.
+/// 전투 화면 왼쪽의 <b>차례 목록</b> — 내 인물들의 초상화 · 이름과 차례(「지금 차례」 · 「n번째」 · 「대기 중」, 내 인물끼리의 순서 — fa-95)를 먼저 오는 차례로 세운다.
 /// 원본에 없는 도움 기능이다(사용자 요청 fa-94). 미니맵 · 상자 목록 아래에 쌓인다.
 /// </summary>
 /// <remarks>
-/// 남은 틱은 <see cref="BattleScene.AdvanceTick"/> 과 같은 셈이다 — 파트1 은 시간 틱이 행동 간격(TpDivisor)으로 나누어떨어질 때, 파트2 는 TP 가 가득 찰 때.
+/// 순서를 세우는 남은 틱은 <see cref="BattleScene.AdvanceTick"/> 과 같은 셈이다 — 파트1 은 시간 틱이 행동 간격(TpDivisor)으로 나누어떨어질 때, 파트2 는 TP 가 가득 찰 때.
 /// 줄을 누르면 차례를 기다리는(▼) 인물이면 그 인물에게 차례를 넘기고, 아니면 카메라만 그 인물로 간다. 접은 상태는 설정에 남는다.
 /// </remarks>
 internal sealed class BattleTurnList(GameWindow host)
@@ -106,13 +106,13 @@ internal sealed class BattleTurnList(GameWindow host)
             uint colour = left < 0 ? NowColor : left == 0 ? ReadyColor : left == int.MaxValue ? StuckColor : WaitColor;
             // 파트1 탈것을 탄 인물은 탄 사람의 얼굴 · 이름으로.
             var person = host._scene.IsPart1 ? host.MountDeploy.Person(u) : u;
-            host.Btl.DrawFaceBox(person, x + 4, ry + 1, FaceSize, colour);
+            host.Btl.DrawFaceBox(person, x + 4, ry + 1, FaceSize, colour, border: 1);
             int tx = x + 4 + FaceSize + 5, room = x + W - 5 - tx;
             string name = person.Data is { } c && host._db is { } db ? db.T(c.NameId) : host.UnitName(Array.IndexOf(host._units, person));
             float size = 11;
             while (size > 8 && host.UiGetText(name, White, size).W > room) size -= 0.5f;
             host.UiText(name, tx, ry + 1, White, size);
-            host.UiText(left < 0 ? "지금 차례" : left == 0 ? "대기 중" : left == int.MaxValue ? "행동 불가" : $"{left}틱 뒤", tx, ry + 14, colour, 10);
+            host.UiText(left < 0 ? "지금 차례" : left == int.MaxValue ? "행동 불가" : left == 0 ? $"{i + 1}번째 · 대기 중" : $"{i + 1}번째", tx, ry + 14, colour, 10);
         }
     }
 }

@@ -461,22 +461,21 @@ internal sealed unsafe partial class BattleScene
         : u.Data is { FaceId: > 0 } c ? host.UiFor(c.FaceId)?.FrameAt(0, 0) : null;
 
     /// <summary>테두리 두른 초상화 네모 — 배치 명단 · 차례 목록이 같이 쓴다. 비율을 지켜 가운데에, 새 UI 에서는 창과 같은 층에.</summary>
-    internal void DrawFaceBox(UnitState u, int x, int y, int size, uint frame)
+    internal void DrawFaceBox(UnitState u, int x, int y, int size, uint frame, int border = 2)
     {
         host.UiFill(x, y, size, size, 0xFF101828);
         if (DeployFace(u) is { W: > 0, H: > 0 } f)
         {
-            int inner = size - 4;
-            if (!host._hiResUi) host.BlitScaled(f, x + 2, y + 2, inner, inner);
+            int inner = size - border * 2;
+            if (!host._hiResUi) host.BlitScaled(f, x + border, y + border, inner, inner);
             else
             {
                 double scale = Math.Min((double)inner / f.W, (double)inner / f.H);
                 int dw = Math.Max(1, (int)(f.W * scale)), dh = Math.Max(1, (int)(f.H * scale));
-                host.Hi.DrawImage(f.Px, f.W, f.W, f.H, x + 2 + (inner - dw) / 2, y + 2 + (inner - dh) / 2, dw, dh);
+                host.Hi.DrawImage(f.Px, f.W, f.W, f.H, x + border + (inner - dw) / 2, y + border + (inner - dh) / 2, dw, dh);
             }
         }
-        host.UiStroke(x, y, size, size, frame);
-        host.UiStroke(x + 1, y + 1, size - 2, size - 2, frame);
+        for (int i = 0; i < border; i++) host.UiStroke(x + i, y + i, size - i * 2, size - i * 2, frame);
     }
 
     internal void DrawDeployPanel()
