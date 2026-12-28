@@ -61,6 +61,18 @@ export const DASHBOARD_HTML = `<!doctype html>
   .tag { border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; font-size: 12px; }
   #overview { margin-bottom: 18px; } #overview .row { display: grid; grid-template-columns: 90px repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 10px; align-items: stretch; }
   #overview .label { color: var(--dim); align-self: center; } #overview .tile b { font-size: 20px; } #overview .tile small { color: var(--dim); display: block; margin-top: 2px; }
+  /* 휴대폰 — 오버뷰(플레이 시간 · 버그 리포트)를 게임마다 한 줄로: 이름 왼쪽, 값 오른쪽 */
+  @media (max-width: 600px) {
+    main { padding: 12px 12px 40px; }
+    #overview .row { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px 4px; }
+    #overview .label { display: block; color: var(--gold); font-weight: 600; }
+    #overview .tile { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; align-items: center; background: none; border: none; border-top: 1px solid var(--line); border-radius: 0; padding: 7px 0; }
+    #overview .tile:first-of-type { border-top: none; }
+    #overview .tile span { color: var(--text); }
+    #overview .tile b { grid-column: 2; grid-row: 1 / span 2; white-space: nowrap; text-align: right; }
+    #overview .tile small { grid-column: 1; margin-top: 0; font-size: 12px; }
+    #ovnote { font-size: 12px; }
+  }
   .tag.new { color: var(--gold); border-color: var(--gold); } .tag.fixed { color: var(--good); border-color: var(--good); }
 </style>
 </head>
