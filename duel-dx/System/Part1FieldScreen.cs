@@ -501,7 +501,7 @@ internal sealed unsafe class Part1FieldScreen(GameWindow host, Part1TitleScreen 
             if (_wipe is { } wiping)
             {
                 var wipe = wiping.Wipe;
-                if (wipe.New == null) { DrawScene(field, ox, oy); wipe.New = CaptureScene(ox, oy, []); }
+                if (wipe.New == null) { DrawScene(field, ox, oy); CoverMargins(ox, oy); wipe.New = CaptureScene(ox, oy, []); }
                 for (int due = (int)((host._lastTime - wiping.Start) * GameWindow.TicksPerSecond); wipe.Ticks < due && !wipe.Done;) wipe.Step();
                 if (wipe.Done) _wipe = null;
                 else
@@ -514,10 +514,26 @@ internal sealed unsafe class Part1FieldScreen(GameWindow host, Part1TitleScreen 
                 }
             }
             DrawScene(field, ox, oy);
+            CoverMargins(ox, oy);
             _lastScene = CaptureScene(ox, oy, _lastScene);
         }
         DrawTalkLayer(ox, oy);
         host.DrawToast();
+    }
+
+    /// <summary>
+    /// 640×480 둘레를 검게 덮는다 — 원본은 화면이 딱 640×480 이라 그 밖에서 기다리는 인물이 안 보이는데, 큰 창에서는 여백에 그려졌다
+    /// (필드 0009 위쪽에서 기다리는 두 사람의 다리, 버그 리포트 #199).
+    /// </summary>
+    private void CoverMargins(int ox, int oy)
+    {
+        const int W = MosesScene.MosesW, H = MosesScene.MosesH;
+        const uint Black = 0xFF000000;
+        int left = host._camX, top = host._camY, right = left + host.ViewWidth, bottom = top + host.ViewHeight;
+        if (oy > top) host.FillRect(left, top, right - left, oy - top, Black);
+        if (bottom > oy + H) host.FillRect(left, oy + H, right - left, bottom - oy - H, Black);
+        if (ox > left) host.FillRect(left, oy, ox - left, H, Black);
+        if (right > ox + W) host.FillRect(ox + W, oy, right - ox - W, H, Black);
     }
 
     /// <summary>장면 — 덮개(100 · 101)가 있으면 그것, 없으면 배경 · 인물 · 효과 그림.</summary>
