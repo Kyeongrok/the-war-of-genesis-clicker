@@ -51,7 +51,7 @@ internal sealed class Part1JobTree(GameWindow host)
     {
         if (_open) { Close(); return true; }
         if (!InBattle && !OnMap) return false;
-        _jobs ??= Part1Job.LoadAll();
+        _jobs = Part1Tables.Jobs;
         _abilities ??= Part1Ability.LoadAll();
         _chrs.Clear();
         _routes.Clear();
@@ -223,7 +223,7 @@ internal sealed class Part1JobTree(GameWindow host)
     /// </summary>
     internal static List<(Part1Job Job, List<(int Ability, int Now, int Need)> Missing)> NextJobsFor(Part1Chr chr)
     {
-        var jobs = Part1Job.LoadAll();
+        var jobs = Part1Tables.Jobs;
         if (Part1Job.ById(jobs, chr.Fields[7]) is not { } now) return [];
         return [.. jobs.Where(b => Leads(now, b, chr) || (b.Id != now.Id && CanChange(chr, b))
                                    || (b.Head.A == now.Head.A && Upward(now, b) && Unreachable(now, b, chr) <= 1))

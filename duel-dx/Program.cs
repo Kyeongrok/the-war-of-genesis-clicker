@@ -32,6 +32,7 @@ internal static class Program
 
         try
         {
+            Part1JobEditScreen.LoadSaved();   // 직업 에디터로 고친 파트1 직업(버그 리포트 #201)
             using var window = new GameWindow();
             window.Run();
         }

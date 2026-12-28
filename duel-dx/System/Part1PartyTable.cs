@@ -76,7 +76,7 @@ internal sealed class Part1PartyTable(GameWindow host)
         if (!InBattle && !OnMap) return false;
         _abilities ??= Part1Ability.LoadAll();
         _items ??= Part1Item.LoadAll();
-        _jobs ??= Part1Job.LoadAll();
+        _jobs = Part1Tables.Jobs;
         Refresh();
         if (_rows.Count == 0) { host.Toast("볼 인물이 없습니다"); return true; }
         _open = true;

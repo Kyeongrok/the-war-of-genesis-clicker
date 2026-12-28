@@ -1125,7 +1125,7 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
         if (Part1Chr.Load(chrCode - Part1Game.ChrBase) is not { } raw) return;
         var chr = host.Part1.Apply(raw);
         var next = Part1JobTree.NextJobsFor(chr);
-        var current = Part1Job.ById(Part1Job.LoadAll(), chr.Fields[7]);
+        var current = Part1Job.ById(Part1Tables.Jobs, chr.Fields[7]);
         int hovered = CurrentPick() is { } pick && _hover - PickHit is var hi && hi >= 0 && hi < pick.Options.Count ? pick.Options[hi].Ability : -1;
         int hoveredLevel = hovered > 0 && CurrentPick() is { } p2 ? p2.Options[_hover - PickHit].NewLevel : 0;
         const int W = PickJobsW, RowH = 17;

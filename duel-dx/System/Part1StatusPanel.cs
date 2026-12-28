@@ -110,7 +110,7 @@ internal sealed class Part1StatusPanel(GameWindow host)
     {
         if (!host.Part1.IsOurs(code) || Part1Chr.Load(code - Part1Game.ChrBase) is not { } raw) { host.Toast("일행만 직업을 바꿀 수 있습니다"); return; }
         var chr = host.Part1.Apply(raw);
-        _jobs ??= Part1Job.LoadAll();
+        _jobs = Part1Tables.Jobs;
         var options = _jobs.Where(j => j.Id != chr.Fields[7] && j.Firsts.Any(f => f.A > 0)
                                        && j.Firsts.Where(f => f.A > 0).All(f => chr.AbilityLevel(f.A) >= Math.Max(1, f.B)))
                            .Select(j => j.Id).ToList();
@@ -430,7 +430,7 @@ internal sealed class Part1StatusPanel(GameWindow host)
                         List<(string Name, bool Bad)>? effects = null, UnitState? heatOf = null)
     {
         var chr = fighter.Chr;
-        _jobs ??= Part1Job.LoadAll();
+        _jobs = Part1Tables.Jobs;
         _abilities ??= Part1Ability.LoadAll();
         _items ??= Part1Item.LoadAll();
         var heat = heatOf != null ? HeatLine(heatOf) : null;

@@ -120,7 +120,7 @@ internal sealed class Part1Progress
         var abilities = Part1Ability.LoadAll();
         // 원본(0x1009dac0)은 배운 어빌리티를 번호별 칸(+0x8c + 번호, 0xff = 안 배움)에 두어 개수 제한이 없다 — 예전 10개 제한 때문에
         // 10개를 배운 버몬트에게 직업의 새 어빌리티(갑옷 장착 · HP · STR …)가 후보로 안 떴다(사용자 보고).
-        return Part1Job.ById(Part1Job.LoadAll(), chr.JobId)?.LevelUpCandidates(chr)
+        return Part1Job.ById(Part1Tables.Jobs, chr.JobId)?.LevelUpCandidates(chr)
                    .Select(c => (c.Ability, c.NewLevel, Part1Ability.ById(abilities, c.Ability)?.Name ?? $"어빌리티 {c.Ability}")).ToList() ?? [];
     }
 

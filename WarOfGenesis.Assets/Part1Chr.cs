@@ -248,6 +248,10 @@ public static class Part1Tables
     private static IReadOnlyList<Part1Item>? _items;
 
     public static IReadOnlyList<Part1Job> Jobs => _jobs is { Count: > 0 } j ? j : _jobs = Part1Job.LoadAll();
+
+    /// <summary>직업 표를 다음에 다시 읽게 한다 — 직업 에디터가 고쳤을 때.</summary>
+    public static void ForgetJobs() => _jobs = null;
+
     public static IReadOnlyList<Part1Ability> Abilities => _abilities is { Count: > 0 } a ? a : _abilities = Part1Ability.LoadAll();
     public static IReadOnlyList<Part1Item> Items => _items is { Count: > 0 } i ? i : _items = Part1Item.LoadAll();
 }

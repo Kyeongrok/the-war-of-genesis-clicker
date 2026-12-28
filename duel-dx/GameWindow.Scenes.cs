@@ -165,6 +165,8 @@ internal sealed unsafe partial class GameWindow
     internal CharEditScreen CharEditScr => _charEditScr ?? LazyInitializer.EnsureInitialized(ref _charEditScr, () => new CharEditScreen(this));
     internal LegionEditScreen? _legionEditScr;
     internal LegionEditScreen LegionEditScr => _legionEditScr ?? LazyInitializer.EnsureInitialized(ref _legionEditScr, () => new LegionEditScreen(this));
+    internal Part1JobEditScreen? _jobEditScr;
+    internal Part1JobEditScreen JobEditScr => _jobEditScr ?? LazyInitializer.EnsureInitialized(ref _jobEditScr, () => new Part1JobEditScreen(this));
     private HiResBackdrop? _hiBack;
     internal HiResBackdrop HiBack => _hiBack ?? LazyInitializer.EnsureInitialized(ref _hiBack, () => new HiResBackdrop(this));
     internal BattleStats? _stats;
