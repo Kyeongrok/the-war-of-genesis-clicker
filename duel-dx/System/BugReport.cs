@@ -353,6 +353,8 @@ internal sealed class BugReport(GameWindow host)
             ["p1TurnVoice"] = host.TuningScr._voiceVolume,
             ["focus"] = Math.Round(host._mixer.MusicFocus, 2),
             ["deviceResets"] = host._mixer.DeviceResets,
+            ["underruns"] = host._mixer.Underruns,
+            ["queue"] = host._mixer.QueueLength,
         };
         if (host._loadError.Length > 0) c["loadError"] = Scrub(host._loadError);
         if (CrashLogTail() is { } crash) { c["crashLogAt"] = crash.At; c["crashLog"] = crash.Tail; }

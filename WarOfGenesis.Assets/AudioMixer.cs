@@ -14,6 +14,12 @@ namespace WarOfGenesis.Assets;
 public sealed class AudioMixer : IDisposable
 {
     private const int Rate = 44100, BufferFrames = Rate / 25, QueuedBuffers = 2;   // 줄 선 버퍼 2개(80ms) — 3개일 때 효과음이 80~130ms 늦었다(ba-21 sound D2)
+
+    /// <summary>소리가 거듭 끊기는 PC 에서 줄을 늘리는 끝(6개 = 240ms) — 그만큼 효과음이 늦으므로 끊길 때만 하나씩 늘린다(버그 리포트 #207).</summary>
+    private const int MaxQueuedBuffers = 6;
+
+    /// <summary>이 사이(ms)에 두 번 끊기면 줄을 하나 늘린다 — 장면을 읽다 한 번 끊긴 것으로는 안 늘린다.</summary>
+    private const int UnderrunWindowMs = 10_000;
     private const uint WhdrDone = 1;
 
     /// <summary>
@@ -87,6 +93,14 @@ public sealed class AudioMixer : IDisposable
     public int DeviceResets => Volatile.Read(ref _deviceResets);
     private int _deviceResets;
 
+    /// <summary>줄 선 버퍼가 바닥나 소리가 끊긴 수 — 버그 리포트에 싣는다(#207 「음악이 지직거린다」).</summary>
+    public int Underruns => Volatile.Read(ref _underruns);
+    private int _underruns;
+
+    /// <summary>지금 줄 세우는 버퍼 수(<see cref="QueuedBuffers"/> ~ <see cref="MaxQueuedBuffers"/>).</summary>
+    public int QueueLength => Volatile.Read(ref _queue);
+    private int _queue = QueuedBuffers;
+
     /// <summary>장치로 내보낸 버퍼 수 — 시험이 다시 연 뒤에도 소리가 흐르는지 본다.</summary>
     public long BuffersWritten => Interlocked.Read(ref _buffersWritten);
     private long _buffersWritten;
@@ -94,7 +108,7 @@ public sealed class AudioMixer : IDisposable
     /// <summary>소리 장치를 연다. 장치가 없으면 섞기만 하고(곡 시계 · 효과음 끝은 그대로 흐른다) 틈틈이 다시 열어 본다.</summary>
     public AudioMixer()
     {
-        _thread = new Thread(Pump) { IsBackground = true, Name = "AudioMixer" };
+        _thread = new Thread(Pump) { IsBackground = true, Name = "AudioMixer", Priority = ThreadPriority.Highest };   // 그리는 실 · 딴 프로그램에 밀리면 소리가 끊긴다(#207)
         _thread.Start();
     }
 
@@ -266,11 +280,11 @@ public sealed class AudioMixer : IDisposable
         var pcm = new short[BufferFrames * 2];
         IntPtr device = IntPtr.Zero;
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        long nextOpen = 0, lastProgress = 0, openedAt = 0, lastMix = 0;
+        long nextOpen = 0, lastProgress = 0, openedAt = 0, lastMix = 0, lastUnderrun = -UnderrunWindowMs;
         bool everOpened = false, fakeStalled = false;
         try
         {
-            for (int i = 0; i <= QueuedBuffers; i++)
+            for (int i = 0; i <= MaxQueuedBuffers; i++)
             {
                 IntPtr hdr = Marshal.AllocHGlobal((int)HdrSize);
                 Marshal.StructureToPtr(new WaveHdr { Data = Marshal.AllocHGlobal(BufferFrames * 4) }, hdr, false);
@@ -301,6 +315,7 @@ public sealed class AudioMixer : IDisposable
                 }
 
                 bool stallTest = FakeStallMs >= 0 && !fakeStalled && now - openedAt >= FakeStallMs;
+                bool queued = busy.Count > 0;
                 while (!stallTest && busy.Count > 0 && (Marshal.PtrToStructure<WaveHdr>(busy.Peek()).Flags & WhdrDone) != 0)
                 {
                     IntPtr done = busy.Dequeue();
@@ -308,8 +323,15 @@ public sealed class AudioMixer : IDisposable
                     free.Enqueue(done);
                     lastProgress = now;
                 }
+                // 줄 세운 것을 장치가 다 써 버렸다 = 소리가 끊겼다. 거듭 끊기면 줄을 늘린다.
+                if (queued && busy.Count == 0)
+                {
+                    Interlocked.Increment(ref _underruns);
+                    if (now - lastUnderrun < UnderrunWindowMs && _queue < MaxQueuedBuffers) Interlocked.Increment(ref _queue);
+                    lastUnderrun = now;
+                }
                 // 장치가 버퍼를 안 돌려주는 동안에도 목소리는 제 빠르기로 나아간다(섞어 버린다) — 곡 시계(701) · 효과음 끝이 멈춰 장면이 서지 않게.
-                if (busy.Count >= QueuedBuffers && now - lastProgress > 200 && now - lastMix >= 1000 / 25)
+                if (busy.Count >= _queue && now - lastProgress > 200 && now - lastMix >= 1000 / 25)
                 {
                     MixOne(mix, pcm);
                     lastMix = now;
@@ -322,7 +344,7 @@ public sealed class AudioMixer : IDisposable
                     continue;
                 }
                 bool failed = false;
-                while (!stallTest && busy.Count < QueuedBuffers && free.Count > 0)
+                while (!stallTest && busy.Count < _queue && free.Count > 0)
                 {
                     MixOne(mix, pcm);
                     lastMix = now;
