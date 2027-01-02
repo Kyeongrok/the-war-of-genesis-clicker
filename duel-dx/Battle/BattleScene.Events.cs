@@ -170,6 +170,7 @@ internal sealed unsafe partial class BattleScene
     internal double WalkSeconds(UnitState u, int fromCol, int fromRow, IReadOnlyList<(int Col, int Row)> walk)
     {
         if (u.Data is { MoveKind: 1 }) return (BlinkFadeTicks + 2 * BlinkHiddenTicks + 18 + 1) / TicksPerSecond;
+        if (Part1Flyer(u) != null) return walk.Count * StepTicks / TicksPerSecond;   // 나는 유닛은 땅 높이와 상관없이 고르게 난다
         int ticks = 0;
         foreach (var (c, r) in walk) { ticks += host.StepTicksBetween(fromCol, fromRow, c, r); (fromCol, fromRow) = (c, r); }
         return ticks / TicksPerSecond;

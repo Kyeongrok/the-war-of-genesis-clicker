@@ -1504,10 +1504,12 @@ internal sealed unsafe partial class GameWindow : IDisposable
             if (Btl._blinks.ContainsKey(unit) || Btl.TryBeginBlink(unit)) continue;   // 이동 종류 1 은 걷지 않고 순간이동한다(ba-20 P4)
             if (unit.IsMoving || !unit.Path.TryDequeue(out var cell)) continue;
             unit.Facing = cell.Col > unit.Col ? Facing.Right : cell.Col < unit.Col ? Facing.Left : cell.Row > unit.Row ? Facing.Down : Facing.Up;
-            unit.BeginStep(cell.Col, cell.Row, StepTicksBetween(unit.Col, unit.Row, cell.Col, cell.Row));
+            bool flies = Btl.Part1Flyer(unit) != null;
+            if (flies) unit.NoteFlight(cell.Col, cell.Row);
+            unit.BeginStep(cell.Col, cell.Row, flies ? StepTicks : StepTicksBetween(unit.Col, unit.Row, cell.Col, cell.Row));
             // 걷기(명령 0x2710)는 칸 경계마다 걷는 인물 따라가기를 건다(0x10076ef8 → 0x100eac40(8), 감사4 C2).
             // 군단 부하는 대장만 따라간다(0x2711 은 대장일 때만, 0x10077786).
-            if (unit.LeaderIndex < 0 && unit.OnField) Btl.FollowUnit(Array.IndexOf(_units, unit));
+            if (unit.LeaderIndex < 0 && unit.OnField) Btl.FollowWalker(unit);
         }
 
         foreach (var unit in _units) unit.SettleIfStopped();

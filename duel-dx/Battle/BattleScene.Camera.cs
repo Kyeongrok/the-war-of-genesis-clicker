@@ -98,6 +98,20 @@ internal sealed unsafe partial class BattleScene
     }
 
     /// <summary>
+    /// 걷기 시작한 유닛 따라가기 — 이미 따라가는 유닛이 아직 걷는 중이면 그대로 둔다. 여럿이 같이 걸으면 가장 오래 걸을 유닛 하나만 따라간다.
+    /// 전에는 칸을 뗄 때마다 그 유닛으로 바꿔, 사건 201 로 비룡 셋이 함께 떠나는 Btl 20007 에서 화면이 셋 사이를 오갔다(버그 리포트 #206).
+    /// </summary>
+    internal void FollowWalker(UnitState unit)
+    {
+        static bool Walking(UnitState u) => u.IsMoving || u.Path.Count > 0;
+        if (_camGoal is { Follow: >= 0 } g && g.Follow < host._units.Length && host._units[g.Follow] is var now && now.OnField && Walking(now)) return;
+        var lead = unit;
+        foreach (var u in host._units)
+            if (u.Alive && u.OnField && u.LeaderIndex < 0 && !u.Entering && u.Path.Count > lead.Path.Count + (lead == unit ? 1 : 0)) lead = u;
+        FollowUnit(Array.IndexOf(host._units, lead));
+    }
+
+    /// <summary>
     /// 카메라 명령이 걸린 뒤 마우스가 움직일 때까지 가장자리 스크롤을 쉰다 — 커서가 가장자리 띠에 놓인 채(패드로 하면 흔하다)면
     /// 틱마다 16~20px 씩 되밀어 「차례 인물을 가운데로」가 끝내 못 닿았다(사용자 보고 fa-53). 마우스를 움직이면 다시 민다.
     /// </summary>

@@ -304,6 +304,7 @@ internal sealed class UnitState(DemoUnit unit)
         _justArrived = false;
         _fromCol = Col; _fromRow = Row;
         Col = col; Row = row;
+        FlightCells = null;
         OriginCol = col; OriginRow = row;
         _progress = 0;
         _sliding = true;
@@ -324,6 +325,8 @@ internal sealed class UnitState(DemoUnit unit)
     public void BeginStep(int col, int row, int ticks = GameWindow.StepTicks)
     {
         _stepLength = Math.Max(1, ticks);
+        // 적어 둔 나는 길의 걸음이 아니면(방향키 한 칸 따위) 옛 길을 버린다.
+        if (FlightCells is { } f && !(_flightAt < f.Count && f[_flightAt - 1] == (Col, Row) && f[_flightAt] == (col, row))) FlightCells = null;
         if (!IsMoving && !_justArrived) AnimTime = 0;
         double carry = _justArrived ? _carry : 0;
         _justArrived = false;
@@ -331,6 +334,22 @@ internal sealed class UnitState(DemoUnit unit)
         Col = col; Row = row;
         _stepTicks = Math.Min(carry, _stepLength - 1);
         _progress = Math.Min(Math.Floor(_stepTicks) / _stepLength, 0.99);
+    }
+
+    /// <summary>나는 유닛이 지금 나는 길(떠난 칸부터 끝 칸까지)과 그 안에서 향하는 칸의 차례 — 그릴 높이를 고르게 하려고 든다.</summary>
+    internal List<(int Col, int Row)>? FlightCells { get; private set; }
+    private int _flightAt;
+
+    /// <summary>길 위의 지금 자리(칸 단위, 소수).</summary>
+    internal double FlightPosition => _flightAt - 1 + _progress;
+
+    /// <summary>나는 유닛이 한 칸을 떼기 직전(<see cref="BeginStep"/> 앞) — 이어 나는 길이면 차례만 넘기고, 새 길이면 통째로 적는다.</summary>
+    internal void NoteFlight(int col, int row)
+    {
+        if (FlightCells is { } cells && _flightAt + 1 < cells.Count && cells[_flightAt] == (Col, Row) && cells[_flightAt + 1] == (col, row)
+            && cells.Count - _flightAt - 2 == Path.Count) { _flightAt++; return; }
+        FlightCells = [(Col, Row), (col, row), .. Path];
+        _flightAt = 1;
     }
 
     /// <param name="ticks">이번 프레임에 흐른 틱(초당 30).</param>

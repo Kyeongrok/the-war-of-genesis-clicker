@@ -569,10 +569,29 @@ internal sealed unsafe partial class BattleScene
         }
     }
 
+    /// <summary>
+    /// 길을 따라 나는 중인 유닛의 높이 — 앞뒤 네 칸까지의 땅 높이 평균(길의 두 끝에서는 그 칸 높이). 나는 중이 아니면 null.
+    /// 땅 높이를 그대로 타면 절벽을 넘을 때 앞으로 가면서 화면에서는 뒤로 튀었다(버그 리포트 #206).
+    /// </summary>
+    private double? FlightHeight(UnitState unit)
+    {
+        if (unit.FlightCells is not { } cells || !(unit.IsMoving || unit.Path.Count > 0)) return null;
+        double at = unit.FlightPosition, reach = Math.Min(4, Math.Min(at, cells.Count - 1 - at));
+        double sum = 0;
+        for (int k = -4; k <= 4; k++)
+        {
+            double s = Math.Clamp(at + reach * k / 4, 0, cells.Count - 1);
+            int i = Math.Min((int)s, cells.Count - 2);
+            var (a, b) = (cells[i], cells[i + 1]);
+            sum += StampedHeightAt(a.Col + (b.Col - a.Col) * (s - i), a.Row + (b.Row - a.Row) * (s - i));
+        }
+        return sum / 9;
+    }
+
     /// <summary>인물 발 자리(판 픽셀) — 걷는 중이면 두 칸 사이.</summary>
     internal (int X, int Y) UnitFoot(UnitState unit) =>
         ((int)(unit.X * TileW) + TileW / 2 + (int)unit.EntryX + (int)unit.Shift.X,
          GridTop + host.BoardPad + (int)(unit.Y * TileH) + TileH / 2
-         - (int)Math.Round(host._scene.IsPart1 && host.BoardIsMap ? HeightStep * StampedHeightAt(unit.X, unit.Y) : host.HeightPxAt(unit.X, unit.Y))
+         - (int)Math.Round(host._scene.IsPart1 && host.BoardIsMap ? HeightStep * (FlightHeight(unit) ?? StampedHeightAt(unit.X, unit.Y)) : host.HeightPxAt(unit.X, unit.Y))
          + (int)unit.EntryY + (int)unit.Shift.Y);
 }
