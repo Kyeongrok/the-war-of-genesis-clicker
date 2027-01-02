@@ -35,6 +35,9 @@ internal sealed class Part1ExchangeWindow(GameWindow host, Part1ChapterScreen ma
     private int _right;
     private int _place;
     private bool _hq;
+
+    /// <summary>본부 없는 챕터에서 대기 인원과 바꾸는 중(<see cref="Part1ChapterScreen.HasBench"/>) — 새 팀은 못 만든다.</summary>
+    private bool _bench;
     private int _hover = -1;
     private readonly HashSet<int> _selLeft = [], _selRight = [];
 
@@ -50,12 +53,14 @@ internal sealed class Part1ExchangeWindow(GameWindow host, Part1ChapterScreen ma
         _place = team.Place;
         int hq = chapter.Header.Length > 9 ? chapter.Header[9] : -1;
         _formation = formation;
-        _hq = formation || hq >= 0 && _place == hq;
+        _bench = !formation && map.HasBench();
+        _hq = formation || _bench || hq >= 0 && _place == hq;
         _left = _hq ? Pool : t;
         _rights = Candidates(t);
         if (_rights.Count == 0) { host.Toast("같은 장소에 교환할 다른 팀이 없습니다"); return; }
         // 본부에서는 팀 0 도 옮긴 사람만 드는 팀으로 — 안 그러면 본부와 1팀에 같은 사람이 보이고 옮겨도 그대로였다(fg-58). 비운 채 닫으면 되돌린다(Close).
-        if (_hq && map.MutableTeams is { Count: > 0 } all && !all[0].Fixed) (all[0].Fixed, all[0].Members) = (true, []);
+        // 대기 인원과 바꿀 때는 지금 팀(앞 10명)을 그대로 두고 연다.
+        if (_hq && map.MutableTeams is { Count: > 0 } all && !all[0].Fixed) (all[0].Members, all[0].Fixed) = (_bench ? host.Part1.TeamMembers(0) : [], true);
         _right = 0;
         _step = 0;
         _selLeft.Clear();
@@ -74,7 +79,7 @@ internal sealed class Part1ExchangeWindow(GameWindow host, Part1ChapterScreen ma
         var here = Enumerable.Range(0, teams.Count).Where(i => _formation || teams[i].Place == _place).ToList();
         if (!_hq) return [.. here.Where(i => i != selected)];
         var list = here.OrderBy(i => i == selected ? -1 : i).ToList();
-        if (teams.Count < 8) list.Add(NewTeam);
+        if (teams.Count < 8 && !_bench) list.Add(NewTeam);
         return list;
     }
 
@@ -100,7 +105,7 @@ internal sealed class Part1ExchangeWindow(GameWindow host, Part1ChapterScreen ma
         map.SelectTeam(Math.Clamp(selected, 0, teams.Count - 1));
     }
 
-    private string Label(int side) => side switch { Pool => "본  부", NewTeam => $"{map.Teams.Count + 1} 팀", _ => $"{side + 1} 팀" };
+    private string Label(int side) => side switch { Pool => _bench ? "대  기" : "본  부", NewTeam => $"{map.Teams.Count + 1} 팀", _ => $"{side + 1} 팀" };
 
     private List<int> Members(int side) => side switch
     {

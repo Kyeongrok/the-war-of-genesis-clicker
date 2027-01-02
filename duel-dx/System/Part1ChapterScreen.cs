@@ -1328,8 +1328,17 @@ internal sealed class Part1ChapterScreen(GameWindow host, Part1TitleScreen shell
     {
         if (_chapter is not { } chapter || SelectedTeam is not { } team) return false;
         if (TeamsAt(team.Place).Any(t => t != SelectedTeamIndex)) return true;
-        return chapter.Header.Length > 9 && chapter.Header[9] >= 0 && team.Place == chapter.Header[9];
+        if (chapter.Header.Length > 9 && chapter.Header[9] >= 0) return team.Place == chapter.Header[9];
+        return HasBench();
     }
+
+    /// <summary>
+    /// 본부가 없는 챕터(머리 낱말 9 = −1)인데 팀에 못 든 무리 사람이 있나 — 원본에 없는 편의: 이때는 어디서든 「교  환」으로 대기 인원과 팀을 바꾼다.
+    /// 챕터 33 은 504 가 무리 16명 가운데 앞 10명을 팀으로 꾸리고 본부가 없어, 나머지 여섯은 상태도 못 보고 내보낼 수도 없었다(버그 리포트 #205).
+    /// </summary>
+    internal bool HasBench() =>
+        _chapter is { } chapter && !(chapter.Header.Length > 9 && chapter.Header[9] >= 0) && Teams.Count > 0
+        && host.Part1.PoolMembers().Count > (Teams[0].Fixed ? 0 : Part1Progress.TeamLimit);
 
     /// <summary>「이  동」 — 고른 팀이 이번 턴에 안 움직였고 갈 이웃이 있으면 고르기 표지를 띄운다(없으면 아무 일 없음).</summary>
     private void StartMove()
