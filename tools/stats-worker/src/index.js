@@ -141,6 +141,9 @@ async function postBug(request, env, url) {
   if (shot) ctx.shot = { bytes: shot.length, days: SHOT_DAYS };   // 목록 · bugs.ps1 이 「스샷 있음」 을 알게
   const context = JSON.stringify(ctx);
 
+  // 막은 설치(migrations/0011_blocked_installs.sql) — 게임은 4xx 를 받으면 그 글을 지우고 다시 안 보낸다.
+  if (await env.DB.prepare('SELECT 1 FROM blocked_installs WHERE install = ?').bind(b.install).first()) return json({ error: 'blocked' }, 403);
+
   const hourAgo = new Date(Date.now() - 3600_000).toISOString();
   const recent = await env.DB.prepare(
     `SELECT COUNT(*) AS n, SUM(install = ?) AS mine FROM ${table} WHERE created_at > ?`).bind(b.install, hourAgo).first();

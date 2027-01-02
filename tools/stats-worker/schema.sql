@@ -57,3 +57,9 @@ CREATE TABLE IF NOT EXISTS play_days (
   p2    INTEGER NOT NULL DEFAULT 0,   -- 파트2 초
   users INTEGER NOT NULL DEFAULT 0    -- 그날 처음 보낸 게임 수(하루 이용자)
 ) WITHOUT ROWID;
+
+-- 버그 리포트를 안 받을 설치 번호(migrations/0011_blocked_installs.sql).
+CREATE TABLE IF NOT EXISTS blocked_installs (
+  install    TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL
+);
